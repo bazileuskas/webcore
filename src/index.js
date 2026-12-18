@@ -9,7 +9,7 @@ import { baremuxPath } from "@mercuryworkshop/bare-mux/node";
 import { searchVideos } from "./youtube.js";
 import { searchWeb, SearchError } from "./search.js";
 import { chatReady, cleanHistory, streamChat, chatErrorMessage } from "./chat.js";
-import { makePlan, StudyError, LEVELS, FILE_TYPES, MAX_FILE_BYTES } from "./study.js";
+import { makePlan, checkAnswer, StudyError, LEVELS, FILE_TYPES, MAX_FILE_BYTES } from "./study.js";
 import {
   diamondReady, diamondPrice, readCode, startCheckout, finishCheckout, isMember, billingPage, DiamondError, FREE_CODE,
 } from "./diamond.js";
@@ -342,6 +342,50 @@ app.post("/api/study/plan", express.json({ limit: "7mb" }), async (req, res) => 
     if (stop.signal.aborted) return;
     if (err instanceof StudyError) return res.status(err.status).json({ error: err.message });
     console.warn("Study plan failed:", err.status ?? "", err.message);
+    res.status(502).json({ error: chatErrorMessage(err) });
+  }
+});
+
+// "Check my answer" on a Study task: a small request, so cheaper than a sheet
+// (STUDY_CHECK_DAILY_LIMIT, 200 a day for the whole site unless set on Render).
+const underCheckLimit = perVisitorLimit(30, 10 * 60 * 1000);
+const underDailyCheckLimit = dailyLimit(Number(process.env.STUDY_CHECK_DAILY_LIMIT) || 200);
+
+function checkRequest(body) {
+  const check = {
+    kind: body?.kind === "research" ? "research" : "practice",
+    topic: field(body?.topic, 80),
+    title: field(body?.title, 80),
+    task: field(body?.task, 1000),
+    answer: field(body?.answer, 1500),
+    reply: field(body?.reply, 3000),
+    level: Object.hasOwn(LEVELS, body?.level ?? "") ? body.level : "11-13",
+  };
+  if (!check.task) return "That task can't be checked.";
+  if (!check.reply) return "Write your answer first.";
+  return check;
+}
+
+app.post("/api/study/check", express.json({ limit: "64kb" }), async (req, res) => {
+  try {
+    if (!(await diamondFor(req))) return res.status(403).json({ error: "Study is part of Minimalist Diamond." });
+  } catch {
+    return res.status(503).json({ error: "Couldn't check your Diamond right now. Try again in a moment." });
+  }
+  if (!chatReady()) return res.status(503).json({ error: "The AI isn't set up, so it can't check answers. Use Show answer instead.", noAi: true });
+  const check = checkRequest(req.body);
+  if (typeof check === "string") return res.status(400).json({ error: check });
+  if (!underCheckLimit(req.ip)) return res.status(429).json({ error: "That's a lot of checks. Wait a few minutes, or use Show answer." });
+  if (!underDailyCheckLimit()) return res.status(429).json({ error: "The AI has checked all it can today. Use Show answer instead." });
+
+  const stop = new AbortController();
+  res.on("close", () => stop.abort());
+  try {
+    res.json(await checkAnswer(check, stop.signal));
+  } catch (err) {
+    if (stop.signal.aborted) return;
+    if (err instanceof StudyError) return res.status(err.status).json({ error: err.message });
+    console.warn("Study check failed:", err.status ?? "", err.message);
     res.status(502).json({ error: chatErrorMessage(err) });
   }
 });

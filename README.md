@@ -20,10 +20,13 @@ The **•••** button in the bottom-left corner opens the menu:
 
 **Study** (in Diamond) turns studying into a trip. Pick a subject and topic, or
 drop in a worksheet (a photo, screenshot, PDF or pasted text), and Claude makes
-a study sheet with a worked example and a 6-question quiz. You check it's what
-you're learning, pick how long to study, then fly between two cities on a
-dotted world map: the flight time is your study time. When the plane lands you
-get a passport stamp and take the quiz. Homework from sites like Dr Frost works
+a study sheet with a worked example, 4 to 8 tasks and a 6-question quiz. Tasks
+are practice questions and research tasks (with a button that searches the web
+in a Browser window); you write your answers and Claude checks them, or you
+use the hint and the answer. You check the sheet is what you're learning, pick
+how long to study, then fly between two cities on a dotted world map: the
+flight time is your study time. The tasks, the sheet and the quiz sit beside
+the map while you fly. When the plane lands you get a passport stamp. Homework from sites like Dr Frost works
 by screenshot (<kbd>Win</kbd> <kbd>Shift</kbd> <kbd>S</kbd>), since those sites
 don't let other apps sign in to them. Studying without a sheet works even with
 no AI key.
@@ -94,7 +97,9 @@ site. Change the daily limit by adding an `AI_DAILY_LIMIT` variable on Render.
 The same key makes Diamond's Study sheets. A sheet is one bigger request
 (roughly 5 to 15 cents, more with a long PDF), so it has its own limits: 6
 sheets per person every 10 minutes and 60 a day for the whole site
-(`STUDY_DAILY_LIMIT` changes that).
+(`STUDY_DAILY_LIMIT` changes that). Checking a task answer is a small request
+(about 1 to 2 cents): 30 per person every 10 minutes and 200 a day for the
+whole site (`STUDY_CHECK_DAILY_LIMIT`).
 To make it cheaper, change `MODEL` in `src/chat.js` to `claude-haiku-5-5`
 (far cheaper per message, but less smart).
 
@@ -153,7 +158,7 @@ never as plain text. Accounts need somewhere to keep them:
 | Accounts | `src/accounts.js` (server) and `public/account.js` (sign-in form) |
 | Diamond Desktop | `diamond/desktop.js` and `diamond/desktop.css` (only members can load these) |
 | Diamond wallpapers | `diamond/wallpapers.js` and `diamond/wallpapers.css` |
-| Study app | `diamond/study.js` and `diamond/study.css` (screens, cities, map), `src/study.js` (the sheet and quiz instructions) |
+| Study app | `diamond/study.js` and `diamond/study.css` (screens, cities, map), `src/study.js` (the instructions for sheets, tasks and quizzes, and for checking answers) |
 | Study map | `diamond/study-map.js`, made from [Natural Earth](https://www.naturalearthdata.com) land shapes (public domain) |
 | Colors | the variables at the top of `public/style.css` |
 | Server | `src/index.js` (video search is in `src/youtube.js`) |

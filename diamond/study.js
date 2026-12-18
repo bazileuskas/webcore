@@ -2,13 +2,16 @@
 /*global STUDY_MAP*/
 
 // Study, a Diamond app. Say what you're learning (or drop in a worksheet,
-// notes or a homework screenshot) and the AI makes a study sheet and a quiz.
-// Check it's right, then study: with a timer, or on a "flight" across a
-// dotted world map that lasts as long as the real flight would. Land, get a
-// stamp in your passport, and take the quiz.
+// notes or a homework screenshot) and the AI makes a study sheet, tasks
+// (practice questions and things to research) and a quiz. Check it's right,
+// then study: with a timer, or on a "flight" across a dotted world map that
+// lasts as long as the real flight would. While you study, do the tasks (the
+// AI can check your answers) and take the quiz. Land, get a stamp in your
+// passport.
 //
 // desktop.js calls StudyApp.start(kit) once and StudyApp.build(body, win)
-// for the window. The AI part is POST /api/study/plan (src/study.js).
+// for the window. The AI parts are POST /api/study/plan and
+// /api/study/check (src/study.js).
 
 window.StudyApp = (() => {
   let el;
@@ -16,6 +19,7 @@ window.StudyApp = (() => {
   let store;
   let showMessage;
   let chime;
+  let openApp;
   // The open Study window: { win, root, map, off: [cleanups for this screen] }.
   let ui = null;
 
@@ -28,7 +32,9 @@ window.StudyApp = (() => {
     RE: "e.g. Buddhism",
   };
   const LEVELS = [["11-13", "Ages 11–13"], ["14-16", "Ages 14–16"], ["16-18", "Ages 16–18"]];
-  const LOADING = ["Reading what you sent…", "Finding the key points…", "Writing a worked example…", "Making quiz questions…", "Checking the answers…", "Nearly there…"];
+  const LOADING = ["Reading what you sent…", "Finding the key points…", "Writing a worked example…", "Making tasks for you…", "Making quiz questions…", "Checking the answers…", "Nearly there…"];
+  const KIND_NAME = { practice: "Practice", research: "Research" };
+  const VERDICT_WORDS = { right: "Spot on! ", close: "Nearly! ", notyet: "Not yet. " };
 
   // Cities on the map. Codes are just short names for passport stamps.
   const PLACES = {
@@ -53,8 +59,9 @@ window.StudyApp = (() => {
 
   // What's on screen, kept while the window is closed.
   const state = {
-    screen: "start", // start, loading, check, time, map, session, arrived, quiz
+    screen: "start", // start, loading, check, time, map, session, arrived, quiz, tasks
     tab: "topic",
+    side: "tasks", // what the panel beside the session shows: tasks, sheet or quiz
     draft: { subject: "Maths", topic: "", level: "11-13", text: "" },
     file: null, // { name, type, data, preview }
     error: "",
@@ -101,18 +108,47 @@ window.StudyApp = (() => {
     };
   }
 
-  // The study session on this device (not synced): { mode, from, to, km,
-  // length, endAt, paused, left, done, early, studied, plan, title, quizzed }.
-  // Saved data comes back from storage, so check its shape before using it.
+  // The study session on this device (not synced): { id, mode, from, to, km,
+  // length, endAt, paused, left, done, early, studied, plan, title, level,
+  // work, quizzed, score }. Saved data comes back from storage, so check its
+  // shape before using it.
   const strings = (list) => Array.isArray(list) && list.every((item) => typeof item === "string");
+  const goodTask = (task) => Boolean(task) && typeof task === "object" && Object.hasOwn(KIND_NAME, task.kind) &&
+    ["title", "task", "hint", "answer", "search"].every((key) => typeof task[key] === "string") && Number.isFinite(task.minutes);
   function goodPlan(plan) {
     return Boolean(plan) && typeof plan === "object" &&
       typeof plan.title === "string" && typeof plan.subject === "string" && typeof plan.summary === "string" &&
       Number.isFinite(plan.minutes) && strings(plan.points) && strings(plan.tips) &&
       typeof plan.example?.question === "string" && strings(plan.example.steps) && typeof plan.example.answer === "string" &&
+      (plan.tasks === undefined || (Array.isArray(plan.tasks) && plan.tasks.every(goodTask))) &&
       Array.isArray(plan.quiz) && plan.quiz.every((item) => typeof item?.q === "string" && strings(item.options) &&
         item.options.length === 4 && Number.isInteger(item.answer) && item.answer >= 0 && item.answer < 4 && typeof item.why === "string");
   }
+  // Sheets made before tasks existed have none.
+  const tasksOf = (plan) => plan?.tasks ?? [];
+
+  // What was written and done for each task: session.work = { 0: {...} }.
+  function workOf(session, i) {
+    const work = session?.work?.[i];
+    return {
+      text: typeof work?.text === "string" ? work.text : "",
+      done: Boolean(work?.done),
+      verdict: Object.hasOwn(VERDICT_WORDS, work?.verdict ?? "") ? work.verdict : "",
+      feedback: typeof work?.feedback === "string" ? work.feedback : "",
+      hint: Boolean(work?.hint),
+      shown: Boolean(work?.shown),
+    };
+  }
+  function saveWork(i, changes) {
+    const session = getSession();
+    if (!session) return null;
+    const work = session.work && typeof session.work === "object" && !Array.isArray(session.work) ? session.work : {};
+    work[i] = { ...workOf(session, i), ...changes };
+    session.work = work;
+    setSession(session);
+    return session;
+  }
+  const tasksDone = (session) => tasksOf(session?.plan).filter((_, i) => workOf(session, i).done).length;
   function getSession() {
     const session = store.get("studySession", null);
     if (!session || typeof session !== "object") return null;
@@ -439,6 +475,9 @@ window.StudyApp = (() => {
     back: '<path d="M14.5 6 8.5 12l6 6"/>',
     swap: '<path d="M7 7h11l-3-3"/><path d="M17 17H6l3 3"/>',
     spark: '<path d="M11 3.5l1.9 4.6 4.6 1.9-4.6 1.9L11 16.5l-1.9-4.6L4.5 10l4.6-1.9z"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+    tick: '<path d="m6 12.5 4 4 8-9"/>',
+    tasks: '<path d="M9.5 6.5h10M9.5 12h10M9.5 17.5h10"/><path d="m4 6.5 1.2 1.2 2.3-2.4M4 12l1.2 1.2 2.3-2.4M4 17.5l1.2 1.2 2.3-2.4"/>',
   };
 
   const button = (text, onclick, kind = "") => el("button", { type: "button", class: `btn ${kind}`.trim(), onclick }, text);
@@ -512,6 +551,195 @@ window.StudyApp = (() => {
     return row;
   }
 
+  /* ---------- Tasks ---------- */
+
+  // The list shown on the check screen before studying.
+  function taskPreview(tasks) {
+    const total = tasks.reduce((sum, task) => sum + task.minutes, 0);
+    return el("section", { class: "study-preview" },
+      el("h3", {}, icon(ICON.tasks), `${tasks.length} tasks · about ${duration(total)}`),
+      el("ol", {}, ...tasks.map((task) => el("li", {},
+        el("span", { class: `study-kind ${task.kind}` }, KIND_NAME[task.kind]),
+        el("span", {}, task.title || task.task)))));
+  }
+
+  // Tasks the AI is checking right now (index → session id), and messages
+  // for ones that couldn't be checked. Kept outside the cards, which get
+  // drawn again often.
+  const checking = new Map();
+  const taskErrors = new Map();
+
+  // One task: what to do, a box for the answer, and Check / Hint / Show answer.
+  function taskCard(i) {
+    const session = getSession();
+    const task = tasksOf(session?.plan)[i];
+    if (!task) return el("div");
+    const work = workOf(session, i);
+    const busy = checking.has(i);
+    const card = el("article", { class: `study-task${work.done ? " done" : ""}`, "data-task": String(i) });
+
+    const box = el("textarea", {
+      class: "study-input study-answer",
+      placeholder: task.kind === "research" ? "Write what you found out…" : "Write your answer (and your working)…",
+      maxlength: "3000",
+      rows: "3",
+      "aria-label": `Your answer to task ${i + 1}`,
+    });
+    box.value = work.text;
+    box.disabled = busy;
+    // Saves what's typed a moment after typing stops (and before the card is
+    // drawn again: see flushTasks).
+    let saveTimer = 0;
+    const keep = () => {
+      clearTimeout(saveTimer);
+      saveTimer = 0;
+      saveWork(i, { text: box.value });
+    };
+    card.flush = () => saveTimer && keep();
+    box.addEventListener("input", () => {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(keep, 400);
+    });
+    box.addEventListener("blur", () => saveTimer && keep());
+
+    const tick = el("button", {
+      type: "button",
+      class: "study-task-tick",
+      "aria-pressed": String(work.done),
+      title: work.done ? "Done (click to undo)" : "Mark as done",
+      "aria-label": `Task ${i + 1} done`,
+      html: svg(ICON.tick),
+      onclick: () => {
+        card.flush();
+        saveWork(i, { done: !workOf(getSession(), i).done });
+        refreshTask(i);
+      },
+    });
+    card.append(
+      el("header", {},
+        el("span", { class: `study-kind ${task.kind}` }, KIND_NAME[task.kind]),
+        el("span", { class: "study-task-time" }, `${task.minutes} min`),
+        tick),
+      el("h3", {}, `${i + 1}. ${task.title || KIND_NAME[task.kind]}`),
+      el("p", { class: "study-task-text" }, task.task));
+    if (task.kind === "research") {
+      const query = task.search || task.title || task.task.slice(0, 100);
+      card.append(el("button", { type: "button", class: "study-search", title: "Opens a Browser window", onclick: () => openApp("browse", { q: query }) },
+        icon(ICON.search), el("span", {}, query)));
+    }
+    card.append(box);
+
+    const reveal = (changes) => {
+      card.flush();
+      saveWork(i, changes);
+      refreshTask(i);
+    };
+    card.append(el("div", { class: "study-task-actions" },
+      el("button", { type: "button", class: "btn small", disabled: busy, onclick: () => checkTask(i, box.value) }, busy ? "Checking…" : "Check my answer"),
+      task.hint && !work.hint ? button("Hint", () => reveal({ hint: true }), "ghost small") : "",
+      task.answer && !work.shown ? button("Show answer", () => {
+        if (!box.value.trim() && !work.verdict) {
+          taskErrors.set(i, "Have a go first, then you can see the answer.");
+          return refreshTask(i);
+        }
+        taskErrors.delete(i);
+        reveal({ shown: true });
+      }, "ghost small") : ""));
+
+    if (work.hint && task.hint) card.append(el("p", { class: "study-task-hint" }, el("strong", {}, "Hint: "), task.hint));
+    if (taskErrors.has(i)) card.append(el("p", { class: "study-task-error", role: "alert" }, taskErrors.get(i)));
+    if (work.verdict) {
+      card.append(el("p", { class: `study-why ${work.verdict}`, role: "status" }, el("strong", {}, VERDICT_WORDS[work.verdict]), work.feedback));
+    }
+    if (work.shown && task.answer) {
+      card.append(el("div", { class: "study-task-answer" },
+        el("p", { class: "study-label" }, task.kind === "research" ? "A good answer mentions" : "Answer"),
+        el("p", {}, task.answer)));
+    }
+    return card;
+  }
+
+  // Draws one task again, wherever it's showing.
+  function refreshTask(i) {
+    const old = ui?.root.querySelector(`.study-task[data-task="${i}"]`);
+    if (old) {
+      old.flush?.();
+      old.replaceWith(taskCard(i));
+    }
+    ui?.updateTaskCount?.();
+  }
+
+  // Saves anything still being typed in the tasks inside `holder`.
+  function flushTasks(holder) {
+    for (const card of holder?.querySelectorAll(".study-task") ?? []) card.flush?.();
+  }
+
+  async function checkTask(i, text) {
+    taskErrors.delete(i);
+    const session = saveWork(i, { text });
+    const task = tasksOf(session?.plan)[i];
+    if (!task || checking.has(i)) return;
+    if (!text.trim()) {
+      taskErrors.set(i, "Write your answer first.");
+      return refreshTask(i);
+    }
+    const id = session.id ?? 0;
+    checking.set(i, id);
+    refreshTask(i);
+    try {
+      const res = await fetch("/api/study/check", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind: task.kind, topic: session.title, title: task.title, task: task.task, answer: task.answer, reply: text, level: session.level }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.verdict) throw new Error(data.error || "Couldn't check that. Try again.");
+      const now = getSession();
+      if ((now?.id ?? 0) === id) {
+        saveWork(i, { verdict: data.verdict, feedback: data.feedback, done: data.verdict === "right" || workOf(now, i).done });
+      }
+    } catch (err) {
+      taskErrors.set(i, err instanceof TypeError ? "Couldn't reach Minimalist. Check your internet and try again." : err.message);
+    } finally {
+      if (checking.get(i) === id) checking.delete(i);
+    }
+    refreshTask(i);
+  }
+
+  function taskList(session) {
+    return el("div", { class: "study-tasks" }, ...tasksOf(session.plan).map((_, i) => taskCard(i)));
+  }
+
+  // The panel beside the session: Tasks, Sheet and Quiz tabs.
+  function sidePanel(session) {
+    const tasks = tasksOf(session.plan);
+    const tabs = [["tasks", "Tasks"], ["sheet", "Sheet"], ["quiz", "Quiz"]]
+      .filter(([key]) => (key === "tasks" ? tasks.length : key === "quiz" ? session.plan.quiz.length : true));
+    if (!tabs.some(([key]) => key === state.side)) state.side = tabs[0][0];
+    const top = el("div", { class: "study-side-tabs" });
+    const body = el("div", { class: "study-side-body" });
+    const drawTabs = () => {
+      const now = getSession();
+      const labels = tabs.map(([key, name]) => [key, key === "tasks" && now ? `${name} ${tasksDone(now)}/${tasks.length}` : name]);
+      top.replaceChildren(seg("Study panel", labels, state.side, (key) => {
+        state.side = key;
+        drawTabs();
+        drawBody();
+      }));
+    };
+    const drawBody = () => {
+      flushTasks(body);
+      const now = getSession();
+      if (!now?.plan) return;
+      body.replaceChildren(state.side === "tasks" ? taskList(now) : state.side === "quiz" ? quizView(true, drawBody) : sheetCard(now.plan, true));
+      body.scrollTop = 0;
+    };
+    ui.updateTaskCount = drawTabs;
+    drawTabs();
+    drawBody();
+    return [top, body];
+  }
+
   /* ---------- Start: pick a topic or use a sheet ---------- */
 
   function startScreen() {
@@ -521,7 +749,7 @@ window.StudyApp = (() => {
       el("header", { class: "study-head big" },
         el("p", { class: "study-kicker" }, icon(ICON.spark), "Study"),
         el("h1", {}, "What are you learning today?"),
-        el("p", {}, "Pick a topic or drop in a worksheet. You'll get a study sheet, a study trip, and a quiz at the end.")),
+        el("p", {}, "Pick a topic or drop in a worksheet. You'll get a study sheet, tasks to do, a quiz and a study trip.")),
       passport(st));
 
     if (session && !session.done) {
@@ -799,9 +1027,10 @@ window.StudyApp = (() => {
     const plan = state.plan;
     const page = el("div", { class: "study-page" },
       back("start"),
-      head("Is this what you're learning?", "Check the sheet. If it's right, you'll study it, then take a quiz on it."),
+      head("Is this what you're learning?", "Check the sheet. If it's right, you'll study it and do the tasks while the clock runs, then take the quiz."),
       sheetCard(plan),
-      el("p", { class: "study-note" }, icon(ICON.spark), `${plan.quiz.length} quiz questions are ready for the end.`),
+      tasksOf(plan).length ? taskPreview(tasksOf(plan)) : "",
+      plan.quiz.length ? el("p", { class: "study-note" }, icon(ICON.spark), `Plus a quiz with ${plan.quiz.length} questions.`) : "",
       errorBox());
     if (state.fixing) {
       const note = el("textarea", { class: "study-input", placeholder: "What's different? e.g. We're doing it with fractions, or it's for my French test", maxlength: "500", "aria-label": "What's different" });
@@ -990,6 +1219,7 @@ window.StudyApp = (() => {
       length = flightMinutes(km);
     }
     setSession({
+      id: Date.now(),
       mode,
       from: mode === "fly" ? state.from : null,
       to: mode === "fly" ? state.to : null,
@@ -1001,8 +1231,14 @@ window.StudyApp = (() => {
       done: false,
       plan: state.plan,
       title: state.plan?.title ?? "",
+      level: state.request?.level ?? state.draft.level,
+      work: {},
       quizzed: false,
     });
+    checking.clear();
+    taskErrors.clear();
+    state.quiz = null;
+    state.side = "tasks";
     go("session");
   }
 
@@ -1033,7 +1269,8 @@ window.StudyApp = (() => {
       st.stamps[session.to] = (st.stamps[session.to] ?? 0) + 1;
       st.here = session.to;
     }
-    st.trips = [{ mode: session.mode, from: session.from, to: session.to, minutes: studied, title: session.title, landed, at: Date.now() }, ...st.trips].slice(0, 30);
+    const score = typeof session.score === "string" ? session.score : undefined;
+    st.trips = [{ mode: session.mode, from: session.from, to: session.to, minutes: studied, title: session.title, landed, score, at: Date.now() }, ...st.trips].slice(0, 30);
     store.set("study", st);
     Object.assign(session, { done: true, early, studied, paused: false, left: 0 });
     setSession(session);
@@ -1095,9 +1332,7 @@ window.StudyApp = (() => {
     }
 
     const parts = [main];
-    if (session.plan) {
-      parts.push(el("aside", { class: "study-aside" }, el("p", { class: "study-label" }, "Your sheet"), sheetCard(session.plan, true)));
-    }
+    if (session.plan) parts.push(el("aside", { class: "study-aside" }, ...sidePanel(session)));
 
     ui.updateSession = () => {
       const now = getSession();
@@ -1137,13 +1372,37 @@ window.StudyApp = (() => {
     }
     const title = landed ? `Welcome to ${city.name}!` : session.mode === "fly" ? "You landed early" : session.early ? "Nice work" : "Time's up, nice work!";
     const stampCount = Object.keys(st.stamps).length;
+    const tasks = tasksOf(session.plan);
+    const tasksLeft = tasks.length - tasksDone(session);
+    const hasQuiz = Boolean(session.plan?.quiz.length);
+    const results = [];
+    if (tasks.length) results.push(`Tasks done: ${tasks.length - tasksLeft} of ${tasks.length}`);
+    if (session.quizzed && session.score) results.push(`Quiz: ${session.score}`);
+    // The first thing still to do gets the main button.
+    const next = hasQuiz && !session.quizzed ? "quiz" : tasksLeft > 0 ? "tasks" : "back";
     page.append(
       el("h1", {}, title),
       el("p", {}, `You studied for ${duration(session.studied)}.${landed ? ` That's ${stampCount} ${stampCount === 1 ? "stamp" : "stamps"} in your passport.` : ""}`),
+      results.length ? el("p", { class: "study-results" }, results.join(" · ")) : "",
       el("div", { class: "study-actions" },
-        session.plan && session.plan.quiz.length ? button("Take the quiz", startQuiz) : "",
-        button("Back to Study", done, session.plan ? "ghost" : "")));
+        hasQuiz ? button(session.quizzed ? "Try the quiz again" : "Take the quiz", startQuiz, next === "quiz" ? "" : "ghost") : "",
+        tasksLeft > 0 ? button(tasksLeft === tasks.length ? "Do the tasks" : "Finish my tasks", () => go("tasks"), next === "tasks" ? "" : "ghost") : "",
+        button("Back to Study", done, next === "back" ? "" : "ghost")));
     return page;
+  }
+
+  /* ---------- Tasks, after the session ---------- */
+
+  function tasksScreen() {
+    const session = getSession();
+    if (!session?.done || !tasksOf(session.plan).length) return startScreen();
+    return el("div", { class: "study-page" },
+      back("arrived"),
+      head("Your tasks", session.title),
+      taskList(session),
+      el("div", { class: "study-actions" },
+        session.plan.quiz.length ? button(session.quizzed ? "Try the quiz again" : "Take the quiz", startQuiz) : "",
+        button("Back to Study", done, "ghost")));
   }
 
   /* ---------- Quiz ---------- */
@@ -1155,21 +1414,44 @@ window.StudyApp = (() => {
 
   function quizScreen() {
     const session = getSession();
+    if (!session?.plan?.quiz.length || !state.quiz) return startScreen();
+    return quizView(false, render);
+  }
+
+  // The quiz, full size (after the session) or small (in the panel beside
+  // it). `redraw` draws it again after each answer.
+  function quizView(small, redraw) {
+    const session = getSession();
     const quiz = session?.plan?.quiz ?? [];
+    if (!quiz.length) return el("div");
+    const again = () => {
+      state.quiz = { at: 0, picked: null, right: 0 };
+      redraw();
+    };
+
+    if (small && !state.quiz) {
+      const box = el("div", { class: "study-quiz-start" },
+        el("div", { class: "study-score small" }, el("strong", {}, session.quizzed && session.score ? session.score : String(quiz.length))),
+        el("h3", {}, session.quizzed ? "Your quiz score" : `${quiz.length} questions`),
+        el("p", {}, session.quizzed ? "Try again to beat it." : "Take it now, or when your time's up."),
+        button(session.quizzed ? "Try again" : "Start the quiz", again, "small"));
+      return box;
+    }
     const q = state.quiz;
-    if (!quiz.length || !q) return startScreen();
 
     if (q.at >= quiz.length) {
       const score = `${q.right}/${quiz.length}`;
       const share = q.right / quiz.length;
       const words = share === 1 ? "Perfect score!" : share >= 0.7 ? "Great job!" : share >= 0.4 ? "Good start. Have another look at the sheet." : "Keep going: read the sheet again and retry.";
-      return el("div", { class: "study-page study-arrived" },
-        el("div", { class: "study-score" }, el("strong", {}, score)),
-        el("h1", {}, words),
-        el("p", {}, session.title),
+      const left = tasksOf(session.plan).length - tasksDone(session);
+      return el("div", { class: small ? "study-quiz-start" : "study-page study-arrived" },
+        el("div", { class: small ? "study-score small" : "study-score" }, el("strong", {}, score)),
+        el(small ? "h3" : "h1", {}, words),
+        small ? "" : el("p", {}, session.title),
         el("div", { class: "study-actions" },
-          button("Study something else", done),
-          button("Try the quiz again", startQuiz, "ghost")));
+          small ? "" : left > 0 && session.done ? button("Finish my tasks", () => go("tasks")) : "",
+          small ? "" : button("Study something else", done, left > 0 && session.done ? "ghost" : ""),
+          button("Try the quiz again", again, small ? "ghost small" : "ghost")));
     }
 
     const item = quiz[q.at];
@@ -1184,14 +1466,14 @@ window.StudyApp = (() => {
         onclick: () => {
           q.picked = i;
           if (i === item.answer) q.right++;
-          render();
+          redraw();
         },
       }, el("span", { class: "study-letter" }, "ABCD"[i]), el("span", {}, option));
     }));
-    const page = el("div", { class: "study-page study-quiz" },
+    const page = el("div", { class: small ? "study-quiz small" : "study-page study-quiz" },
       el("p", { class: "study-label" }, `Question ${q.at + 1} of ${quiz.length}`),
       el("div", { class: "study-progress", "aria-hidden": "true" }, el("i", { style: `width: ${(q.at / quiz.length) * 100}%` })),
-      el("h1", {}, item.q),
+      el(small ? "h3" : "h1", {}, item.q),
       options);
     if (q.picked !== null) {
       const right = q.picked === item.answer;
@@ -1201,18 +1483,20 @@ window.StudyApp = (() => {
           q.at++;
           q.picked = null;
           if (q.at >= quiz.length) saveScore(`${q.right}/${quiz.length}`);
-          render();
-        })));
+          redraw();
+        }, small ? "small" : "")));
     }
     return page;
   }
 
+  // Keeps the score with the session, and with the trip once it has ended.
   function saveScore(score) {
     const session = getSession();
-    if (session) {
-      session.quizzed = true;
-      setSession(session);
-    }
+    if (!session) return;
+    session.quizzed = true;
+    session.score = score;
+    setSession(session);
+    if (!session.done) return;
     const st = stats();
     if (st.trips[0]) {
       st.trips[0].score = score;
@@ -1235,14 +1519,16 @@ window.StudyApp = (() => {
 
   /* ---------- Drawing the window ---------- */
 
-  const SCREENS = { start: startScreen, loading: loadingScreen, check: checkScreen, time: timeScreen, map: mapScreen, session: sessionScreen, arrived: arrivedScreen, quiz: quizScreen };
+  const SCREENS = { start: startScreen, loading: loadingScreen, check: checkScreen, time: timeScreen, map: mapScreen, session: sessionScreen, arrived: arrivedScreen, quiz: quizScreen, tasks: tasksScreen };
 
   function render() {
     if (!ui) return;
+    flushTasks(ui.root);
     for (const undo of ui.off.splice(0)) undo();
     ui.map?.stop();
     ui.map = null;
     ui.updateSession = null;
+    ui.updateTaskCount = null;
     if (state.screen === "check" && !state.plan) state.screen = "start";
     const screen = (SCREENS[state.screen] ?? startScreen)();
     ui.root.replaceChildren(screen);
@@ -1268,7 +1554,7 @@ window.StudyApp = (() => {
         state.screen = "arrived";
         render();
       } else {
-        showMessage(`${words} ${ended.plan ? "Open Study for your quiz." : "Open Study to see your passport."}`);
+        showMessage(`${words} ${ended.plan ? "Open Study for your quiz and tasks." : "Open Study to see your passport."}`);
         if (ui) {
           state.screen = "arrived";
           render();
@@ -1299,7 +1585,7 @@ window.StudyApp = (() => {
   }
 
   function start(kit) {
-    ({ el, svg, store, showMessage, chime } = kit);
+    ({ el, svg, store, showMessage, chime, openApp } = kit);
     const draft = store.get("studyDraft", {});
     for (const key of ["subject", "topic", "level", "text"]) if (typeof draft[key] === "string") state.draft[key] = draft[key];
     if (!SUBJECTS.includes(state.draft.subject)) state.draft.subject = "Maths";

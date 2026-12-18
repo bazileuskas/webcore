@@ -1602,7 +1602,7 @@ function sparkle() {
 // Minimalist turns that off).
 document.cookie = "classic=; path=/; max-age=0; samesite=lax";
 applySettings();
-StudyApp.start({ el, svg, store, showMessage, chime });
+StudyApp.start({ el, svg, store, showMessage, chime, openApp });
 renderIcons();
 renderTaskbar();
 renderUser();
