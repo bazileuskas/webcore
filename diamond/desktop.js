@@ -1,5 +1,5 @@
 "use strict";
-/*global GAMES, APPS, Wallpapers, MinimalistAccount*/
+/*global GAMES, APPS, Wallpapers, MinimalistAccount, StudyApp*/
 
 // The Minimalist Desktop (Diamond): wallpapers, windows you can drag, resize
 // and stack, a dock, a Start menu (Ctrl K), a first-time setup, and syncing
@@ -13,9 +13,9 @@ const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 const stillMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const deviceDark = matchMedia("(prefers-color-scheme: dark)");
 
-// Notes, code and settings are saved on this device, and to the account
-// when someone's signed in (see "Account sync").
-const SYNCED = ["settings", "notes", "code"];
+// Notes, code, settings and Study's passport are saved on this device, and
+// to the account when someone's signed in (see "Account sync").
+const SYNCED = ["settings", "notes", "code", "study"];
 
 const store = {
   get(key, fallback) {
@@ -67,6 +67,7 @@ const ICONS = {
   notes: svg('<path d="M6.5 3.5h7.5l4 4v12a1 1 0 0 1-1 1h-10.5a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z"/><path d="M13.5 3.5V8h4.5"/><path d="M9 12.5h6"/><path d="M9 16h4"/>'),
   code: svg('<path d="M8.5 8 4.5 12l4 4"/><path d="M15.5 8l4 4-4 4"/><path d="M13.5 5.5l-3 13"/>'),
   calc: svg('<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M8.5 7.5h7"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>'),
+  study: svg('<path d="M12 6.5c-2-1.6-4.9-2-8-1.5v13c3.1-.5 6 0 8 1.5 2-1.5 4.9-2 8-1.5V5c-3.1-.5-6-.1-8 1.5z"/><path d="M12 6.5v13"/>'),
   focus: svg('<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V10"/><path d="M9.5 2.5h5"/><path d="M18.5 6.5l1.2-1.2"/>'),
   settings: svg('<path d="M4 7h9"/><path d="M17 7h3"/><path d="M4 17h3"/><path d="M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
   search: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
@@ -84,6 +85,7 @@ const APP_LIST = [
   { id: "watch", name: "Watch", page: "watch", size: [920, 640], colors: ["#fb7185", "#e11d48"] },
   { id: "ai", name: "AI", page: "ai", size: [760, 660], colors: ["#c084fc", "#7c3aed"] },
   { id: "apps", name: "Apps", page: "apps", size: [880, 600], colors: ["#fcd34d", "#ea580c"] },
+  { id: "study", name: "Study", size: [1120, 720], full: true, build: (body, win) => StudyApp.build(body, win), colors: ["#38bdf8", "#4f46e5"] },
   { id: "notes", name: "Notepad", size: [720, 500], build: buildNotes, colors: ["#fde68a", "#f59e0b"] },
   { id: "code", name: "Code", size: [1020, 620], build: buildCode, colors: ["#64748b", "#0f172a"] },
   { id: "calc", name: "Calculator", size: [300, 450], fixed: true, build: buildCalc, colors: ["#fdba74", "#c2410c"] },
@@ -91,7 +93,7 @@ const APP_LIST = [
   { id: "settings", name: "Settings", size: [720, 580], build: buildSettings, colors: ["#d4d4d8", "#52525b"] },
 ];
 const APP = Object.fromEntries(APP_LIST.map((app) => [app.id, app]));
-const PINNED = ["browse", "games", "watch", "ai", "notes", "code"];
+const PINNED = ["browse", "games", "watch", "ai", "study", "notes", "code"];
 
 // A colored app icon. Other icons (Settings' pages, tips) borrow the look.
 function tile(id, colors = APP[id]?.colors) {
@@ -316,7 +318,8 @@ function place(win) {
     cascade = (cascade + 28) % 140;
   }
   setRect(win, { x, y, w, h });
-  if (small.matches) setMax(win, true);
+  // Study opens as big as the screen (the green light makes it smaller).
+  if (small.matches || win.app.full) setMax(win, true);
 }
 
 // Moves and sizes a window, keeping its title bar on screen.
@@ -737,7 +740,7 @@ const sync = {
 };
 
 function snapshot() {
-  return { settings: { ...settings }, notes: store.get("notes", []), code: store.get("code", null) };
+  return { settings: { ...settings }, notes: store.get("notes", []), code: store.get("code", null), study: store.get("study", null) };
 }
 
 function useAccountCopy(data, at) {
@@ -752,9 +755,10 @@ function useAccountCopy(data, at) {
     for (const key of ["html", "css", "js", "tab"]) if (typeof data.code[key] === "string") code[key] = data.code[key];
     store.raw("code", code);
   }
+  if (data.study && typeof data.study === "object") store.raw("study", StudyApp.clean(data.study));
   store.raw("changedAt", at);
   applySettings();
-  rebuildApps(["notes", "code", "settings"]);
+  rebuildApps(["notes", "code", "settings", "study"]);
 }
 
 function paintBadge(badge) {
@@ -810,6 +814,7 @@ async function signOut() {
   }
   store.raw("notes", undefined);
   store.raw("code", undefined);
+  store.raw("study", undefined);
   store.raw("changedAt", undefined);
   // If Diamond came from the account, it leaves with it.
   const diamond = await fetch("/api/diamond", { cache: "no-store" }).then((res) => res.json()).catch(() => ({ member: true }));
@@ -1597,6 +1602,7 @@ function sparkle() {
 // Minimalist turns that off).
 document.cookie = "classic=; path=/; max-age=0; samesite=lax";
 applySettings();
+StudyApp.start({ el, svg, store, showMessage, chime });
 renderIcons();
 renderTaskbar();
 renderUser();

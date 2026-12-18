@@ -9,6 +9,7 @@ import { baremuxPath } from "@mercuryworkshop/bare-mux/node";
 import { searchVideos } from "./youtube.js";
 import { searchWeb, SearchError } from "./search.js";
 import { chatReady, cleanHistory, streamChat, chatErrorMessage } from "./chat.js";
+import { makePlan, StudyError, LEVELS, FILE_TYPES, MAX_FILE_BYTES } from "./study.js";
 import {
   diamondReady, diamondPrice, readCode, startCheckout, finishCheckout, isMember, billingPage, DiamondError, FREE_CODE,
 } from "./diamond.js";
@@ -83,19 +84,22 @@ app.get("/api/search", async (req, res) => {
 // besides the per-visitor limit there's a daily limit for the whole site
 // (AI_DAILY_LIMIT, 150 messages unless set on Render).
 const underChatLimit = perVisitorLimit(20, 10 * 60 * 1000);
-const DAILY_CHAT_LIMIT = Number(process.env.AI_DAILY_LIMIT) || 150;
-let chatDay = "";
-let chatsToday = 0;
+const underDailyChatLimit = dailyLimit(Number(process.env.AI_DAILY_LIMIT) || 150);
 
-function underDailyChatLimit() {
-  const today = new Date().toISOString().slice(0, 10);
-  if (today !== chatDay) {
-    chatDay = today;
-    chatsToday = 0;
-  }
-  if (chatsToday >= DAILY_CHAT_LIMIT) return false;
-  chatsToday++;
-  return true;
+// Lets the whole site do something `limit` times a day (UTC).
+function dailyLimit(limit) {
+  let day = "";
+  let count = 0;
+  return () => {
+    const today = new Date().toISOString().slice(0, 10);
+    if (today !== day) {
+      day = today;
+      count = 0;
+    }
+    if (count >= limit) return false;
+    count++;
+    return true;
+  };
 }
 
 app.post("/api/chat", express.json({ limit: "200kb" }), async (req, res) => {
@@ -283,6 +287,64 @@ app.get("/desktop", membersOnly, (req, res) => {
   res.sendFile(join(diamondPath, "desktop.html"));
 });
 app.use("/diamond/", membersOnly, express.static(diamondPath, { index: false }));
+
+/* Study (a Diamond app): Claude makes a study sheet and a quiz. Each one
+   costs about as much as a few chat messages, so it has its own limits
+   (STUDY_DAILY_LIMIT, 60 a day for the whole site unless set on Render). */
+const underStudyLimit = perVisitorLimit(6, 10 * 60 * 1000);
+const underDailyStudyLimit = dailyLimit(Number(process.env.STUDY_DAILY_LIMIT) || 60);
+const field = (value, max) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+
+// Checks what the Study app sent. Returns the request, or a message saying
+// what's wrong.
+function studyRequest(body) {
+  const request = {
+    subject: field(body?.subject, 40),
+    topic: field(body?.topic, 200),
+    level: Object.hasOwn(LEVELS, body?.level ?? "") ? body.level : "11-13",
+    note: field(body?.note, 500),
+    previous: field(body?.previous, 80),
+    text: field(body?.text, 20000),
+    file: null,
+  };
+  const file = body?.file;
+  if (file) {
+    if (!FILE_TYPES.includes(file.type) || typeof file.data !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(file.data)) {
+      return "That file can't be read. Use a picture (PNG or JPG) or a PDF.";
+    }
+    if (file.data.length * 0.75 > MAX_FILE_BYTES) return "That file is too big. Use one under 4 MB, or a screenshot of just the part you need.";
+    request.file = { type: file.type, data: file.data };
+  }
+  if (!request.topic && !request.text && !request.file) return "Pick a topic, or add a sheet to learn from.";
+  return request;
+}
+
+app.post("/api/study/plan", express.json({ limit: "7mb" }), async (req, res) => {
+  try {
+    if (!(await diamondFor(req))) return res.status(403).json({ error: "Study is part of Minimalist Diamond." });
+  } catch {
+    return res.status(503).json({ error: "Couldn't check your Diamond right now. Try again in a moment." });
+  }
+  if (!chatReady()) {
+    return res.status(503).json({ error: "The AI isn't set up yet: a parent needs to add an ANTHROPIC_API_KEY on Render.", noAi: true });
+  }
+  const request = studyRequest(req.body);
+  if (typeof request === "string") return res.status(400).json({ error: request });
+  if (!underStudyLimit(req.ip)) return res.status(429).json({ error: "That's a lot of study sheets. Wait a few minutes and try again." });
+  if (!underDailyStudyLimit()) return res.status(429).json({ error: "Study has made all of today's sheets. Try again tomorrow, or study without a sheet." });
+
+  // Stop asking Claude (and paying) if the person leaves.
+  const stop = new AbortController();
+  res.on("close", () => stop.abort());
+  try {
+    res.json({ plan: await makePlan(request, stop.signal) });
+  } catch (err) {
+    if (stop.signal.aborted) return;
+    if (err instanceof StudyError) return res.status(err.status).json({ error: err.message });
+    console.warn("Study plan failed:", err.status ?? "", err.message);
+    res.status(502).json({ error: chatErrorMessage(err) });
+  }
+});
 
 /* Accounts */
 

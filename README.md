@@ -16,7 +16,17 @@ The **•••** button in the bottom-left corner opens the menu:
   whole desktop: moving wallpapers (Ember, Aurora, Synthwave, Galaxy, Ocean,
   Liquid, or your own picture), glass windows you can drag, resize and stack, a
   dock, a Start menu (<kbd>Ctrl</kbd> <kbd>K</kbd>), a first-time setup, extra
-  apps (Notepad, Code, Calculator, Focus timer), and syncing to an account.
+  apps (Notepad, Code, Calculator, Focus timer, Study), and syncing to an account.
+
+**Study** (in Diamond) turns studying into a trip. Pick a subject and topic, or
+drop in a worksheet (a photo, screenshot, PDF or pasted text), and Claude makes
+a study sheet with a worked example and a 6-question quiz. You check it's what
+you're learning, pick how long to study, then fly between two cities on a
+dotted world map: the flight time is your study time. When the plane lands you
+get a passport stamp and take the quiz. Homework from sites like Dr Frost works
+by screenshot (<kbd>Win</kbd> <kbd>Shift</kbd> <kbd>S</kbd>), since those sites
+don't let other apps sign in to them. Studying without a sheet works even with
+no AI key.
 
 Built on [Scramjet](https://github.com/MercuryWorkshop/scramjet) (rewrites
 pages so they work inside the proxy) and
@@ -79,6 +89,11 @@ Minimalist uses (Claude Opus 5.5), a typical message costs about 1 to 2 cents.
 Minimalist also limits the AI itself: 20 messages per person every 10 minutes,
 answers of at most about 3,000 words, and 150 messages a day for the whole
 site. Change the daily limit by adding an `AI_DAILY_LIMIT` variable on Render.
+
+The same key makes Diamond's Study sheets. A sheet is one bigger request
+(roughly 5 to 15 cents, more with a long PDF), so it has its own limits: 6
+sheets per person every 10 minutes and 60 a day for the whole site
+(`STUDY_DAILY_LIMIT` changes that).
 To make it cheaper, change `MODEL` in `src/chat.js` to `claude-haiku-5-5`
 (far cheaper per message, but less smart).
 
@@ -137,6 +152,8 @@ never as plain text. Accounts need somewhere to keep them:
 | Accounts | `src/accounts.js` (server) and `public/account.js` (sign-in form) |
 | Diamond Desktop | `diamond/desktop.js` and `diamond/desktop.css` (only members can load these) |
 | Diamond wallpapers | `diamond/wallpapers.js` and `diamond/wallpapers.css` |
+| Study app | `diamond/study.js` and `diamond/study.css` (screens, cities, map), `src/study.js` (the sheet and quiz instructions) |
+| Study map | `diamond/study-map.js`, made from [Natural Earth](https://www.naturalearthdata.com) land shapes (public domain) |
 | Colors | the variables at the top of `public/style.css` |
 | Server | `src/index.js` (video search is in `src/youtube.js`) |
 
