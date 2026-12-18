@@ -1,12 +1,21 @@
 "use strict";
-/*global GAMES, APPS*/
+/*global GAMES, APPS, Wallpapers, MinimalistAccount*/
 
-// The Minimalist Desktop (Diamond): windows you can drag, resize and stack,
-// a taskbar, a clock, and a launcher (Ctrl K). Browse, Games, Watch, AI and
-// Apps are the normal Minimalist pages, loaded in windows with ?embed=1; the
-// other apps are built here.
+// The Minimalist Desktop (Diamond): wallpapers, windows you can drag, resize
+// and stack, a dock, a Start menu (Ctrl K), a first-time setup, and syncing
+// to a Minimalist account. Browse, Games, Watch, AI and Apps are the normal
+// Minimalist pages, loaded in windows with ?embed=1; the other apps are
+// built here.
 
 const $ = (id) => document.getElementById(id);
+const root = document.documentElement;
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+const stillMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const deviceDark = matchMedia("(prefers-color-scheme: dark)");
+
+// Notes, code and settings are saved on this device, and to the account
+// when someone's signed in (see "Account sync").
+const SYNCED = ["settings", "notes", "code"];
 
 const store = {
   get(key, fallback) {
@@ -16,8 +25,19 @@ const store = {
       return fallback;
     }
   },
+  // Saves without counting as a change (for things that came from the account).
+  raw(key, value) {
+    try {
+      if (value === undefined) localStorage.removeItem(`diamond.${key}`);
+      else localStorage.setItem(`diamond.${key}`, JSON.stringify(value));
+    } catch {}
+  },
   set(key, value) {
-    try { localStorage.setItem(`diamond.${key}`, JSON.stringify(value)); } catch {}
+    store.raw(key, value);
+    if (SYNCED.includes(key)) {
+      store.raw("changedAt", Date.now());
+      sync.later();
+    }
   },
 };
 
@@ -50,49 +70,130 @@ const ICONS = {
   focus: svg('<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V10"/><path d="M9.5 2.5h5"/><path d="M18.5 6.5l1.2-1.2"/>'),
   settings: svg('<path d="M4 7h9"/><path d="M17 7h3"/><path d="M4 17h3"/><path d="M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
   search: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
+  wallpaper: svg('<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9.5" r="1.8"/><path d="m4 17 5-5 4 4 3-3 4 4"/>'),
+  look: svg('<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.9-.6-1.3-.6-2.1 0-.9.7-1.5 1.6-1.5H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>'),
+  user: svg('<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>'),
+  gem: svg('<path d="M7 4.5h10l3.5 5L12 19.5 3.5 9.5z"/><path d="M3.5 9.5h17"/><path d="M10 4.5 8.5 9.5l3.5 10 3.5-10L14 4.5"/>'),
+  keys: svg('<rect x="2.5" y="6" width="19" height="12" rx="3"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8"/>'),
+  move: svg('<path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>'),
 };
 
 const APP_LIST = [
-  { id: "browse", name: "Browser", page: "browse", multi: true, size: [1040, 680] },
-  { id: "games", name: "Games", page: "games", size: [940, 640] },
-  { id: "watch", name: "Watch", page: "watch", size: [920, 640] },
-  { id: "ai", name: "AI", page: "ai", size: [760, 660] },
-  { id: "apps", name: "Apps", page: "apps", size: [880, 600] },
-  { id: "notes", name: "Notepad", size: [720, 500], build: buildNotes },
-  { id: "code", name: "Code", size: [1020, 620], build: buildCode },
-  { id: "calc", name: "Calculator", size: [300, 450], fixed: true, build: buildCalc },
-  { id: "focus", name: "Focus", size: [340, 440], fixed: true, build: buildFocus },
-  { id: "settings", name: "Settings", size: [540, 560], build: buildSettings },
+  { id: "browse", name: "Browser", page: "browse", multi: true, size: [1040, 680], colors: ["#60a5fa", "#2563eb"] },
+  { id: "games", name: "Games", page: "games", size: [940, 640], colors: ["#4ade80", "#15803d"] },
+  { id: "watch", name: "Watch", page: "watch", size: [920, 640], colors: ["#fb7185", "#e11d48"] },
+  { id: "ai", name: "AI", page: "ai", size: [760, 660], colors: ["#c084fc", "#7c3aed"] },
+  { id: "apps", name: "Apps", page: "apps", size: [880, 600], colors: ["#fcd34d", "#ea580c"] },
+  { id: "notes", name: "Notepad", size: [720, 500], build: buildNotes, colors: ["#fde68a", "#f59e0b"] },
+  { id: "code", name: "Code", size: [1020, 620], build: buildCode, colors: ["#64748b", "#0f172a"] },
+  { id: "calc", name: "Calculator", size: [300, 450], fixed: true, build: buildCalc, colors: ["#fdba74", "#c2410c"] },
+  { id: "focus", name: "Focus", size: [340, 440], fixed: true, build: buildFocus, colors: ["#5eead4", "#0d9488"] },
+  { id: "settings", name: "Settings", size: [720, 580], build: buildSettings, colors: ["#d4d4d8", "#52525b"] },
 ];
 const APP = Object.fromEntries(APP_LIST.map((app) => [app.id, app]));
 const PINNED = ["browse", "games", "watch", "ai", "notes", "code"];
-const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+
+// A colored app icon. Other icons (Settings' pages, tips) borrow the look.
+function tile(id, colors = APP[id]?.colors) {
+  return el("span", { class: "app-tile", style: `--c1: ${colors[0]}; --c2: ${colors[1]}`, html: ICONS[id] });
+}
 
 /* ---------- Messages ---------- */
 
 const toast = $("toast");
+let toastTimer = 0;
 
 function showMessage(message, hint = "Tap to close") {
   toast.replaceChildren(message, el("small", {}, hint));
   toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, 7000);
 }
 
 toast.addEventListener("click", () => { toast.hidden = true; });
 
 /* ---------- Settings ---------- */
 
-const settings = { wallpaper: "dots", bigClock: true, clock24: false, ...store.get("settings", {}) };
+const ACCENTS = [
+  ["#8b5cf6", "Violet"], ["#3b82f6", "Blue"], ["#06b6d4", "Cyan"], ["#10b981", "Green"],
+  ["#f59e0b", "Amber"], ["#f97316", "Orange"], ["#f43f5e", "Red"], ["#ec4899", "Pink"],
+];
+// Each wallpaper's own color, used until someone picks one themselves.
+const WALL_ACCENT = { ember: "#f43f5e", aurora: "#10b981", synthwave: "#ec4899", galaxy: "#8b5cf6", ocean: "#f97316", liquid: "#06b6d4" };
+const CHOICES = {
+  theme: ["dark", "light", "auto"],
+  taskbar: ["dock", "bar"],
+  clockFont: ["thin", "bold", "mono", "serif"],
+};
+const DEFAULTS = {
+  wallpaper: "ember", accent: "#f43f5e", theme: "dark", taskbar: "dock", clockFont: "thin",
+  bigClock: true, clock24: false, motion: true, glass: true,
+};
+
+// Only settings this Desktop knows, with the right kind of value (they can
+// come from the account).
+function cleanSettings(saved) {
+  const clean = {};
+  if (!saved || typeof saved !== "object") return clean;
+  for (const [key, fallback] of Object.entries(DEFAULTS)) {
+    const value = saved[key];
+    if (typeof value !== typeof fallback) continue;
+    if (key === "wallpaper" && !Wallpapers.list.some((item) => item.id === value)) continue;
+    if (key === "accent" && !/^#[0-9a-f]{6}$/i.test(value)) continue;
+    if (CHOICES[key] && !CHOICES[key].includes(value)) continue;
+    clean[key] = value;
+  }
+  return clean;
+}
+
+const settings = { ...DEFAULTS, ...cleanSettings(store.get("settings", {})) };
+let shownWallpaper = null;
+let shownTheme = null;
 
 function applySettings() {
-  document.documentElement.dataset.wallpaper = settings.wallpaper;
-  document.documentElement.dataset.bigClock = settings.bigClock ? "on" : "off";
+  if (settings.theme === "auto") delete root.dataset.theme;
+  else root.dataset.theme = settings.theme;
+  root.style.setProperty("--accent", settings.accent);
+  root.dataset.taskbar = settings.taskbar;
+  root.dataset.clockFont = settings.clockFont;
+  root.dataset.bigClock = settings.bigClock ? "on" : "off";
+  root.dataset.motion = settings.motion ? "on" : "off";
+  root.dataset.glass = settings.glass ? "on" : "off";
+
+  const dark = settings.theme === "dark" || (settings.theme === "auto" && deviceDark.matches);
+  // Dots and Plain follow light or dark; the others are always dark.
+  root.dataset.wallTone = ["dots", "plain"].includes(settings.wallpaper) && !dark ? "light" : "dark";
+  if (shownWallpaper !== settings.wallpaper) {
+    shownWallpaper = settings.wallpaper;
+    Wallpapers.show(settings.wallpaper);
+  }
+  Wallpapers.motionChanged();
+
+  if (shownTheme !== settings.theme) {
+    shownTheme = settings.theme;
+    dispatchEvent(new Event("theme-change"));
+    // Pages in windows match the Desktop.
+    for (const win of windows) {
+      try {
+        const page = win.frame?.contentDocument?.documentElement;
+        if (!page) continue;
+        if (settings.theme === "auto") delete page.dataset.theme;
+        else page.dataset.theme = settings.theme;
+      } catch {}
+    }
+  }
   tickClock();
 }
 
 function saveSettings() {
-  store.set("settings", settings);
+  store.set("settings", { ...settings });
   applySettings();
 }
+
+deviceDark.addEventListener("change", () => {
+  shownTheme = null;
+  applySettings();
+});
 
 /* ---------- Clock ---------- */
 
@@ -105,6 +206,7 @@ function tickClock() {
   $("clock-period").textContent = period;
   $("clock-date").textContent = now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
   $("task-clock").textContent = period ? `${time} ${period}` : time;
+  $("task-date").textContent = now.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 }
 
 /* ---------- Windows ---------- */
@@ -120,9 +222,11 @@ let cascade = 0;
 function openApp(id, options = {}) {
   const app = APP[id];
   if (!app) return null;
+  if (id === "settings" && options.page) settingsPage = options.page;
   if (!app.multi) {
     const open = windows.find((win) => win.app === app);
     if (open) {
+      if (id === "settings" && options.page) rebuild(open);
       showWindow(open);
       return open;
     }
@@ -136,19 +240,18 @@ function openApp(id, options = {}) {
 }
 
 function createWindow(app, options) {
-  const win = { app, el: null, frame: null, rect: null, max: false, min: false, cleanup: [] };
+  const win = { app, el: null, body: null, frame: null, rect: null, max: false, min: false, cleanup: [] };
   const title = el("span", { class: "win-title" }, app.name);
-  const button = (kind, label, paths, action) =>
+  const light = (kind, label, paths, action) =>
     el("button", { type: "button", class: kind, title: label, "aria-label": label, html: svg(paths), onclick: action });
   const bar = el("header", { class: "win-bar" },
-    el("span", { class: "win-icon", html: ICONS[app.id] }),
-    title,
-    el("div", { class: "win-buttons" },
-      button("min", "Minimize", '<path d="M6.5 12h11"/>', () => minimize(win)),
-      button("max", "Maximize", '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>', () => setMax(win, !win.max)),
-      button("close", "Close", '<path d="M7 7l10 10"/><path d="M17 7 7 17"/>', () => closeWindow(win))));
-  const body = el("div", { class: "win-body" });
-  win.el = el("section", { class: app.fixed ? "win fixed" : "win", role: "dialog", "aria-label": app.name }, bar, body);
+    el("div", { class: "win-lights" },
+      light("close", "Close", '<path d="M7 7l10 10"/><path d="M17 7 7 17"/>', () => closeWindow(win)),
+      light("min", "Minimize", '<path d="M6 12h12"/>', () => minimize(win)),
+      light("max", "Full screen", '<path d="M6 12h12"/><path d="M12 6v12"/>', () => setMax(win, !win.max))),
+    el("div", { class: "win-name" }, tile(app.id), title));
+  win.body = el("div", { class: "win-body" });
+  win.el = el("section", { class: app.fixed ? "win fixed" : "win", role: "dialog", "aria-label": app.name }, bar, win.body);
   win.title = title;
 
   if (app.page) {
@@ -162,10 +265,10 @@ function createWindow(app, options) {
     });
     // Clicks on a window in the back only bring it to the front, since
     // clicks inside a page can't be seen from here.
-    body.append(win.frame, el("div", { class: "win-shield" }));
+    win.body.append(win.frame, el("div", { class: "win-shield" }));
     win.el.classList.add("has-frame");
   } else {
-    app.build(body, win);
+    app.build(win.body, win);
   }
 
   if (!app.fixed) {
@@ -179,6 +282,17 @@ function createWindow(app, options) {
     if (!e.target.closest("button")) setMax(win, !win.max);
   });
   return win;
+}
+
+// Builds a built-in app's window again (after its saved data changed).
+function rebuild(win) {
+  for (const undo of win.cleanup.splice(0)) undo();
+  win.body.replaceChildren();
+  win.app.build(win.body, win);
+}
+
+function rebuildApps(ids) {
+  for (const win of windows) if (ids.includes(win.app.id)) rebuild(win);
 }
 
 const area = () => ({ w: layer.clientWidth, h: layer.clientHeight });
@@ -232,11 +346,21 @@ function focusWindow(win) {
   }
 }
 
+// A full-screen window hides the wallpaper, so it stops moving.
+function updateCovered() {
+  const covered = windows.some((win) => win.max && !win.min);
+  if (covered === (root.dataset.covered !== undefined)) return;
+  if (covered) root.dataset.covered = "";
+  else delete root.dataset.covered;
+  Wallpapers.motionChanged();
+}
+
 function showWindow(win) {
   win.min = false;
   win.el.hidden = false;
   focusWindow(win);
   renderTaskbar();
+  updateCovered();
 }
 
 // Gives the front to the highest window still showing, if there is one.
@@ -254,12 +378,14 @@ function minimize(win) {
   win.el.hidden = true;
   if (active === win) focusTopmost();
   else renderTaskbar();
+  updateCovered();
 }
 
 function setMax(win, on) {
   if (small.matches) on = true;
   win.max = on;
   win.el.classList.toggle("max", on);
+  updateCovered();
 }
 
 function closeWindow(win) {
@@ -267,9 +393,10 @@ function closeWindow(win) {
   windows.splice(windows.indexOf(win), 1);
   win.el.classList.add("closing");
   win.el.style.pointerEvents = "none";
-  setTimeout(() => win.el.remove(), 160);
+  setTimeout(() => win.el.remove(), 180);
   if (active === win) focusTopmost();
   else renderTaskbar();
+  updateCovered();
 }
 
 // Follows the pointer for a drag. Pages in windows would swallow the pointer
@@ -318,12 +445,12 @@ addEventListener("resize", () => {
   }
 });
 
-/* ---------- Desktop icons and taskbar ---------- */
+/* ---------- Desktop icons and dock ---------- */
 
 function renderIcons() {
   $("icons").replaceChildren(...APP_LIST.map((app) =>
     el("button", { type: "button", class: "icon-app", onclick: () => openApp(app.id) },
-      el("span", { class: "glyph", html: ICONS[app.id] }),
+      tile(app.id),
       el("span", { class: "icon-name" }, app.name))));
 }
 
@@ -336,16 +463,15 @@ function renderTaskbar() {
     return el("button", {
       type: "button",
       class: `task${open ? " running" : ""}${front ? " active" : ""}`,
-      title: app.name,
+      "data-name": app.name,
       "aria-label": app.name,
-      html: ICONS[id],
       onclick: () => taskClick(app),
-    });
+    }, tile(id));
   }));
 }
 
-// Taskbar buttons open an app, bring it to the front, or tuck it away if
-// it's already in front.
+// Dock buttons open an app, bring it to the front, or tuck it away if it's
+// already in front.
 function taskClick(app) {
   const open = windows.filter((win) => win.app === app);
   if (!open.length) return openApp(app.id);
@@ -354,15 +480,19 @@ function taskClick(app) {
   showWindow(latest);
 }
 
-$("start").addEventListener("click", () => (launcher.hidden ? openLauncher() : closeLauncher()));
+/* ---------- Start menu (also Ctrl K) ---------- */
 
-/* ---------- Launcher (Ctrl K) ---------- */
-
-const launcher = $("launcher");
-const launcherInput = $("launcher-input");
-const launcherList = $("launcher-list");
+const startMenu = $("start-menu");
+const startButton = $("start");
+const startInput = $("start-input");
+const startResults = $("start-results");
+const startHome = $("start-home");
 let picks = [];
 let picked = 0;
+
+// The Start button takes the accent color (from desktop.css).
+$("start").replaceChildren(el("span", { class: "app-tile", html: ICONS.gem }));
+$("start-keys").replaceChildren(el("kbd", {}, MAC ? "⌘" : "Ctrl"), el("kbd", {}, "K"));
 
 // Same rule as Browse: URLs and things like "example.com" open as sites;
 // everything else is a search.
@@ -381,8 +511,11 @@ function findPicks(query) {
   const words = text.toLowerCase();
   const matches = (name) => name.toLowerCase().includes(words);
   const found = APP_LIST.filter((app) => matches(app.name))
-    .map((app) => ({ label: app.name, kind: "App", icon: ICONS[app.id], run: () => openApp(app.id) }));
-  if (!text) return found;
+    .map((app) => ({ label: app.name, kind: "App", app: app.id, run: () => openApp(app.id) }));
+  if (matches("wallpaper") || matches("theme") || matches("account")) {
+    const page = matches("account") ? "account" : matches("wallpaper") ? "wallpaper" : "look";
+    found.push({ label: `Settings: ${page === "look" ? "Look" : page[0].toUpperCase() + page.slice(1)}`, kind: "Setting", app: "settings", run: () => openApp("settings", { page }) });
+  }
   for (const site of APPS.filter((site) => matches(site.name)).slice(0, 4)) {
     found.push({ label: site.name, kind: "Site", image: `/api/icon/${site.domain}`, run: () => openApp("browse", { q: site.url }) });
   }
@@ -391,89 +524,139 @@ function findPicks(query) {
   }
   const url = toUrl(text);
   found.push(url
-    ? { label: `Open ${url.replace(/^https:\/\//, "")}`, kind: "Web", icon: ICONS.browse, run: () => openApp("browse", { q: url }) }
-    : { label: `Search the web for “${text}”`, kind: "Web", icon: ICONS.search, run: () => openApp("browse", { q: text }) });
+    ? { label: `Open ${url.replace(/^https:\/\//, "")}`, kind: "Web", app: "browse", run: () => openApp("browse", { q: url }) }
+    : { label: `Search the web for “${text}”`, kind: "Web", icon: "search", run: () => openApp("browse", { q: text }) });
   return found;
 }
 
+function pickIcon(pick) {
+  if (pick.app) return tile(pick.app);
+  if (pick.icon) return tile(pick.icon, ["#94a3b8", "#475569"]);
+  const box = el("span", { class: "game-tile" });
+  if (pick.image) {
+    const img = el("img", { src: pick.image, alt: "" });
+    img.addEventListener("error", () => img.replaceWith(pick.label[0]));
+    box.append(img);
+  } else {
+    box.textContent = pick.letter;
+  }
+  return box;
+}
+
 function renderPicks() {
-  launcherList.replaceChildren(...picks.map((pick, index) => {
-    const glyph = el("span", { class: "glyph" });
-    if (pick.icon) glyph.innerHTML = pick.icon;
-    else if (pick.image) {
-      const img = el("img", { src: pick.image, alt: "" });
-      img.addEventListener("error", () => img.replaceWith(pick.label[0]));
-      glyph.append(img);
-    } else glyph.textContent = pick.letter;
+  startResults.replaceChildren(...picks.map((pick, index) => {
     const item = el("li", { role: "option", id: `pick-${index}`, "aria-selected": String(index === picked) },
-      glyph, el("span", { class: "pick-label" }, pick.label), el("span", { class: "pick-kind" }, pick.kind));
+      pickIcon(pick), el("span", { class: "pick-label" }, pick.label), el("span", { class: "pick-kind" }, pick.kind));
     item.addEventListener("pointermove", () => {
       if (picked !== index) choose(index);
     });
     item.addEventListener("click", () => runPick(index));
     return item;
   }));
-  launcherInput.setAttribute("aria-activedescendant", picks.length ? `pick-${picked}` : "");
+  startInput.setAttribute("aria-activedescendant", picks.length ? `pick-${picked}` : "");
 }
 
 function choose(index) {
   picked = (index + picks.length) % picks.length;
-  for (const [i, item] of [...launcherList.children].entries()) item.setAttribute("aria-selected", String(i === picked));
-  launcherList.children[picked]?.scrollIntoView({ block: "nearest" });
-  launcherInput.setAttribute("aria-activedescendant", `pick-${picked}`);
+  for (const [i, item] of [...startResults.children].entries()) item.setAttribute("aria-selected", String(i === picked));
+  startResults.children[picked]?.scrollIntoView({ block: "nearest" });
+  startInput.setAttribute("aria-activedescendant", `pick-${picked}`);
 }
 
 function runPick(index) {
   const pick = picks[index];
-  closeLauncher();
+  closeStart();
   pick?.run();
 }
 
-function openLauncher() {
-  launcher.hidden = false;
-  launcherInput.value = "";
-  picks = findPicks("");
-  picked = 0;
-  renderPicks();
-  launcherInput.focus();
+function renderStartHome() {
+  $("start-apps").replaceChildren(...APP_LIST.map((app) =>
+    el("button", { type: "button", class: "start-app", onclick: () => { closeStart(); openApp(app.id); } },
+      tile(app.id), el("span", {}, app.name))));
+  // Six games, different every time.
+  const games = [...GAMES].sort(() => Math.random() - 0.5).slice(0, 6);
+  $("start-games").replaceChildren(...games.map((game) =>
+    el("button", { type: "button", class: "start-game", title: game.name, onclick: () => { closeStart(); openApp("browse", { q: game.url }); } },
+      el("span", { class: "game-tile" }, game.icon), el("span", {}, game.name))));
 }
 
-function closeLauncher() {
-  launcher.hidden = true;
-  launcherInput.blur();
+function showStartHome(home) {
+  startHome.hidden = !home;
+  startResults.hidden = home;
 }
 
-launcherInput.addEventListener("input", () => {
-  picks = findPicks(launcherInput.value);
+function openStart() {
+  toast.hidden = true;
+  startMenu.hidden = false;
+  startButton.setAttribute("aria-expanded", "true");
+  startInput.value = "";
+  picks = [];
+  showStartHome(true);
+  renderStartHome();
+  startInput.focus();
+}
+
+function closeStart() {
+  if (startMenu.hidden) return;
+  startMenu.hidden = true;
+  startButton.setAttribute("aria-expanded", "false");
+  startInput.blur();
+}
+
+startButton.addEventListener("click", () => (startMenu.hidden ? openStart() : closeStart()));
+
+startInput.addEventListener("input", () => {
+  const typed = Boolean(startInput.value.trim());
+  showStartHome(!typed);
+  picks = typed ? findPicks(startInput.value) : [];
   picked = 0;
   renderPicks();
 });
 
-launcherInput.addEventListener("keydown", (e) => {
-  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+startInput.addEventListener("keydown", (e) => {
+  if ((e.key === "ArrowDown" || e.key === "ArrowUp") && picks.length) {
     e.preventDefault();
-    if (picks.length) choose(picked + (e.key === "ArrowDown" ? 1 : -1));
+    choose(picked + (e.key === "ArrowDown" ? 1 : -1));
   }
 });
 
-$("launcher-form").addEventListener("submit", (e) => {
+$("start-form").addEventListener("submit", (e) => {
   e.preventDefault();
-  runPick(picked);
+  if (picks.length) runPick(picked);
 });
 
-launcher.addEventListener("pointerdown", (e) => {
-  if (e.target === launcher) closeLauncher();
+startMenu.addEventListener("pointerdown", (e) => {
+  if (e.target === startMenu) closeStart();
+});
+
+$("start-settings").addEventListener("click", () => {
+  closeStart();
+  openApp("settings");
+});
+
+$("start-classic").addEventListener("click", goClassic);
+
+$("start-user").addEventListener("click", () => {
+  closeStart();
+  if (sync.user) openApp("settings", { page: "account" });
+  else if (sync.ready) MinimalistAccount.openModal({ onDone: afterSignIn });
+  else openApp("settings", { page: "account" });
 });
 
 addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
-    if (launcher.hidden) openLauncher();
-    else closeLauncher();
-  } else if (e.key === "Escape" && !launcher.hidden) {
-    closeLauncher();
+    if (startMenu.hidden) openStart();
+    else closeStart();
+  } else if (e.key === "Escape" && !startMenu.hidden) {
+    closeStart();
   }
 });
+
+function goClassic() {
+  document.cookie = "classic=1; path=/; max-age=31536000; samesite=lax";
+  location.href = "/";
+}
 
 /* ---------- Messages from the pages in windows ---------- */
 
@@ -488,10 +671,264 @@ addEventListener("message", (e) => {
       if (win) win.title.textContent = e.data.title || win.app.name;
       break;
     case "launcher":
-      openLauncher();
+      openStart();
       break;
   }
 });
+
+/* ---------- Account sync ---------- */
+
+// Signed in: settings, notes and code are saved to the account a moment
+// after each change, and the newest copy wins when the Desktop opens.
+const sync = {
+  ready: false,
+  user: null,
+  state: "off", // off, saving, saved, error
+  error: "",
+  timer: 0,
+
+  later() {
+    if (!this.user) return;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.push(), 1500);
+    this.show("saving");
+  },
+
+  async push() {
+    if (!this.user) return false;
+    clearTimeout(this.timer);
+    this.show("saving");
+    const at = store.get("changedAt", 0) || Date.now();
+    try {
+      await MinimalistAccount.save(snapshot(), at);
+      this.show("saved");
+      return true;
+    } catch (err) {
+      this.show("error", err.message);
+      return false;
+    }
+  },
+
+  // Gets the account's copy. With preferAccount (just signed in), the
+  // account's copy wins if it has one; otherwise the newest copy wins.
+  async pull(preferAccount = false) {
+    if (!this.user) return false;
+    try {
+      const { data, at } = await MinimalistAccount.load();
+      const localAt = store.get("changedAt", 0);
+      if (data && (preferAccount || at > localAt)) {
+        useAccountCopy(data, at);
+        this.show("saved");
+        return true;
+      }
+      if (!data || localAt > at) await this.push();
+      else this.show("saved");
+    } catch (err) {
+      this.show("error", err.message);
+    }
+    return false;
+  },
+
+  show(state, error = "") {
+    this.state = this.user ? state : "off";
+    this.error = error;
+    for (const badge of document.querySelectorAll(".sync-badge")) paintBadge(badge);
+  },
+};
+
+function snapshot() {
+  return { settings: { ...settings }, notes: store.get("notes", []), code: store.get("code", null) };
+}
+
+function useAccountCopy(data, at) {
+  Object.assign(settings, cleanSettings(data.settings));
+  store.raw("settings", { ...settings });
+  if (Array.isArray(data.notes)) {
+    store.raw("notes", data.notes.filter((note) => note && typeof note.text === "string" && Number.isFinite(note.id))
+      .map((note) => ({ id: note.id, text: note.text, at: Number(note.at) || note.id })));
+  }
+  if (data.code && typeof data.code === "object") {
+    const code = {};
+    for (const key of ["html", "css", "js", "tab"]) if (typeof data.code[key] === "string") code[key] = data.code[key];
+    store.raw("code", code);
+  }
+  store.raw("changedAt", at);
+  applySettings();
+  rebuildApps(["notes", "code", "settings"]);
+}
+
+function paintBadge(badge) {
+  const words = {
+    off: "Saved on this device only",
+    saving: "Saving to your account…",
+    saved: "Saved to your account",
+    error: sync.error || "Couldn't save to your account",
+  };
+  badge.textContent = words[sync.state];
+  badge.classList.toggle("off", sync.state === "off" || sync.state === "error");
+}
+
+function renderUser() {
+  const user = sync.user;
+  const avatar = $("start-avatar");
+  avatar.textContent = user ? user.name[0].toUpperCase() : "";
+  avatar.classList.toggle("on", Boolean(user));
+  $("start-user-name").textContent = user ? user.name : "Sign in";
+  $("start-user-note").textContent = user ? "Your account" : sync.ready ? "Keep your stuff on every device" : "Accounts aren't switched on yet";
+}
+
+MinimalistAccount.onChange((user) => {
+  sync.user = user;
+  if (user) sync.ready = true;
+  sync.show(user ? "saved" : "off");
+  renderUser();
+});
+
+// After signing in (here, in Settings or in the setup): an account that
+// already has a desktop brings it here; a new one gets this desktop.
+async function afterSignIn(user, how) {
+  sync.user = user;
+  renderUser();
+  if (how === "login") {
+    const restored = await sync.pull(true);
+    showMessage(restored ? `Welcome back, ${user.name}. Your desktop is restored.` : `Signed in as ${user.name}.`);
+  } else {
+    await sync.push();
+    showMessage(`Account made. Your desktop now saves to ${user.name}.`);
+  }
+  rebuildApps(["settings"]);
+}
+
+async function signOut() {
+  if (!confirm("Sign out? Your notes and code leave this computer (they stay safe in your account).")) return;
+  const saved = await sync.push();
+  if (!saved && !confirm("Your latest changes couldn't be saved to your account. Sign out anyway?")) return;
+  try {
+    await MinimalistAccount.logOut();
+  } catch (err) {
+    return showMessage(err.message);
+  }
+  store.raw("notes", undefined);
+  store.raw("code", undefined);
+  store.raw("changedAt", undefined);
+  // If Diamond came from the account, it leaves with it.
+  const diamond = await fetch("/api/diamond", { cache: "no-store" }).then((res) => res.json()).catch(() => ({ member: true }));
+  if (!diamond.member) location.href = "/#diamond";
+  else location.reload();
+}
+
+/* ---------- Wallpaper choices (Settings and the setup) ---------- */
+
+function pickPhoto() {
+  return new Promise((resolve) => {
+    const input = el("input", { type: "file", accept: "image/*" });
+    input.addEventListener("change", async () => {
+      const file = input.files[0];
+      if (!file) return resolve(false);
+      if (!file.type.startsWith("image/")) {
+        showMessage("That isn't a picture. Try a JPG or PNG.");
+        return resolve(false);
+      }
+      if (file.size > 20e6) {
+        showMessage("That picture is too big (20 MB at most).");
+        return resolve(false);
+      }
+      try {
+        await Wallpapers.savePhoto(file);
+        resolve(true);
+      } catch {
+        showMessage("Couldn't save that picture on this device.");
+        resolve(false);
+      }
+    });
+    input.click();
+  });
+}
+
+function wallPicker(onPick = () => {}) {
+  const grid = el("div", { class: "wall-grid", role: "radiogroup", "aria-label": "Wallpaper" });
+  let hasPhoto = false;
+  let photoUrl = null;
+
+  const mark = () => {
+    for (const button of grid.children) button.setAttribute("aria-checked", String(button.dataset.id === settings.wallpaper));
+  };
+
+  const use = (item) => {
+    settings.wallpaper = item.id;
+    onPick(item);
+    saveSettings();
+    mark();
+  };
+
+  const showPhoto = async (button) => {
+    const file = await Wallpapers.photo();
+    if (!file) return;
+    hasPhoto = true;
+    if (photoUrl) URL.revokeObjectURL(photoUrl);
+    photoUrl = URL.createObjectURL(file);
+    button.style.setProperty("--preview", `center / cover no-repeat url("${photoUrl}")`);
+    button.classList.add("has-photo");
+  };
+
+  for (const item of Wallpapers.list) {
+    const button = el("button", {
+      type: "button",
+      role: "radio",
+      class: "wall-pick",
+      "data-id": item.id,
+      "aria-checked": String(settings.wallpaper === item.id),
+      style: `--preview: ${item.preview}`,
+      title: item.id === "photo" ? "Use your own picture (it stays on this device)" : item.name,
+    }, el("span", {}, item.name));
+    button.addEventListener("click", async () => {
+      // Your picture: pick one, or a new one if it's already showing.
+      if (item.id === "photo" && (!hasPhoto || settings.wallpaper === "photo")) {
+        if (!(await pickPhoto())) return;
+        await showPhoto(button);
+        shownWallpaper = null;
+      }
+      use(item);
+    });
+    if (item.id === "photo") showPhoto(button);
+    grid.append(button);
+  }
+  return grid;
+}
+
+function choice(name, options, after = () => {}) {
+  return el("div", { class: "seg", role: "radiogroup", "aria-label": name },
+    ...options.map(([value, label]) => el("button", {
+      type: "button",
+      role: "radio",
+      "aria-checked": String(settings[name] === value),
+      onclick: (e) => {
+        settings[name] = value;
+        saveSettings();
+        after(value);
+        for (const button of e.currentTarget.parentNode.children) button.setAttribute("aria-checked", String(button === e.currentTarget));
+      },
+    }, label)));
+}
+
+function accentPicker(after = () => {}) {
+  return el("div", { class: "swatches", role: "radiogroup", "aria-label": "Accent color" },
+    ...ACCENTS.map(([color, name]) => el("button", {
+      type: "button",
+      role: "radio",
+      class: "swatch",
+      title: name,
+      "aria-label": name,
+      "aria-checked": String(settings.accent === color),
+      style: `--swatch: ${color}`,
+      onclick: (e) => {
+        settings.accent = color;
+        saveSettings();
+        after(color);
+        for (const button of e.currentTarget.parentNode.children) button.setAttribute("aria-checked", String(button === e.currentTarget));
+      },
+    })));
+}
 
 /* ---------- Notepad ---------- */
 
@@ -621,7 +1058,7 @@ function buildCalc(body, win) {
   }
 
   const onKey = (e) => {
-    if (active !== win || e.ctrlKey || e.metaKey || e.altKey || !launcher.hidden) return;
+    if (active !== win || e.ctrlKey || e.metaKey || e.altKey || !startMenu.hidden || document.querySelector(".setup, .acct-modal")) return;
     const keys = { "*": "×", x: "×", "/": "÷", "-": "−", "+": "+", Enter: "=", "=": "=", Escape: "AC", Delete: "AC", Backspace: "⌫", ",": ".", ".": ".", "%": "%" };
     const key = /^\d$/.test(e.key) ? e.key : keys[e.key];
     if (!key) return;
@@ -636,7 +1073,7 @@ function buildCalc(body, win) {
 
 /* ---------- Focus timer ---------- */
 
-// The timer keeps running with its window closed; the taskbar shows it.
+// The timer keeps running with its window closed; the dock shows it.
 const MODES = {
   focus: { label: "Focus", minutes: 25 },
   short: { label: "Short break", minutes: 5 },
@@ -723,7 +1160,7 @@ function buildFocus(body, win) {
   ring.append(el("div", { class: "focus-center" }, time, label));
   const modes = el("div", { class: "focus-modes" }, ...Object.entries(MODES).map(([mode, { label: name }]) =>
     el("button", { type: "button", class: "chip", "data-mode": mode, onclick: () => setMode(mode) }, name)));
-  const go = el("button", { type: "button", class: "focus-go", onclick: toggleTimer });
+  const go = el("button", { type: "button", class: "btn focus-go", onclick: toggleTimer });
   const reset = el("button", {
     type: "button",
     class: "focus-reset",
@@ -772,11 +1209,11 @@ function buildCode(body) {
     preview.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><style>${code.css}</style></head><body>${code.html}<script>${script}<\/script></body></html>`;
   }
 
-  function pick(tab) {
+  function pick(tab, save = true) {
     code.tab = tab;
     editor.value = code[tab];
     for (const button of tabs.children) button.setAttribute("aria-selected", String(button.dataset.tab === tab));
-    store.set("code", code);
+    if (save) store.set("code", code);
   }
 
   editor.addEventListener("input", () => {
@@ -806,11 +1243,20 @@ function buildCode(body) {
       el("button", { type: "button", class: "chip", onclick: startOver }, "Start over"),
       el("button", { type: "button", class: "chip", onclick: run }, "Run")),
     el("div", { class: "code-split" }, editor, preview)));
-  pick(code.tab);
+  pick(code.tab, false);
   run();
 }
 
 /* ---------- Settings ---------- */
+
+let settingsPage = "wallpaper";
+
+const SETTING_PAGES = [
+  { id: "wallpaper", name: "Wallpaper", icon: "wallpaper", colors: ["#f472b6", "#9333ea"], build: wallpaperPage },
+  { id: "look", name: "Look", icon: "look", colors: ["#60a5fa", "#4f46e5"], build: lookPage },
+  { id: "account", name: "Account", icon: "user", colors: ["#22d3ee", "#0369a1"], build: accountPage },
+  { id: "diamond", name: "Diamond", icon: "gem", colors: ["#fb923c", "#db2777"], build: diamondPage },
+];
 
 async function post(path) {
   const res = await fetch(path, { method: "POST" });
@@ -819,90 +1265,330 @@ async function post(path) {
   return data;
 }
 
+const row = (title, control) => el("div", { class: "set-row" }, el("span", { class: "set-title" }, title), control);
+
 function buildSettings(body) {
-  const choice = (name, options) => el("div", { class: "seg", role: "radiogroup", "aria-label": name },
-    ...options.map(([value, label]) => el("button", {
-      type: "button",
-      role: "radio",
-      "aria-checked": String(settings[name] === value),
-      onclick: (e) => {
-        settings[name] = value;
-        saveSettings();
-        for (const button of e.currentTarget.parentNode.children) button.setAttribute("aria-checked", String(button === e.currentTarget));
-      },
-    }, label)));
-  const row = (title, control) => el("div", { class: "set-row" }, el("span", { class: "set-title" }, title), control);
+  const page = el("div", { class: "set-page" });
+  const nav = el("nav", { class: "set-nav", "aria-label": "Settings" });
 
-  const codeField = el("input", { class: "set-code", readonly: true, "aria-label": "Your Diamond code" });
-  codeField.value = "Loading…";
-  // While Diamond is free there's no code or subscription to show.
-  const paidOnly = [];
-  fetch("/api/diamond", { cache: "no-store" }).then((res) => res.json()).then((data) => {
-    codeField.value = data.code ?? "Not available";
-    if (data.free) {
-      for (const part of paidOnly) part.hidden = true;
-      freeNote.hidden = false;
-    }
-  }).catch(() => {
-    codeField.value = "Couldn't load it. Reopen Settings to try again.";
-  });
+  function show(id) {
+    settingsPage = id;
+    const current = SETTING_PAGES.find((item) => item.id === id) ?? SETTING_PAGES[0];
+    for (const button of nav.children) button.setAttribute("aria-current", String(button.dataset.page === current.id));
+    page.replaceChildren(el("h2", {}, current.name), ...current.build());
+    page.style.animation = "none";
+    void page.offsetWidth;
+    page.style.animation = "";
+  }
 
-  const copy = async () => {
+  for (const item of SETTING_PAGES) {
+    nav.append(el("button", { type: "button", "data-page": item.id, onclick: () => show(item.id) },
+      tile(item.icon, item.colors), el("span", {}, item.name)));
+  }
+  body.append(el("div", { class: "settings" }, nav, page));
+  show(settingsPage);
+}
+
+function wallpaperPage() {
+  return [
+    wallPicker(),
+    el("p", { class: "set-note", style: "margin-top: 14px" }, "Your picture stays on this device. Pick “Your picture” again to change it."),
+    el("div", { class: "set-group" },
+      row("Moving wallpaper", choice("motion", [[true, "On"], [false, "Off"]])),
+      row("Glass windows", choice("glass", [[true, "On"], [false, "Off"]]))),
+    el("p", { class: "set-note" }, "Turn these off if the computer feels slow."),
+  ];
+}
+
+function lookPage() {
+  return [
+    el("p", { class: "set-label" }, "Accent color"),
+    el("div", { class: "set-group pad" }, accentPicker()),
+    el("div", { class: "set-group" },
+      row("Theme", choice("theme", [["dark", "Dark"], ["light", "Light"], ["auto", "Auto"]])),
+      row("Taskbar", choice("taskbar", [["dock", "Dock"], ["bar", "Bar"]]))),
+    el("p", { class: "set-label" }, "Clock"),
+    el("div", { class: "set-group" },
+      row("Style", choice("clockFont", [["thin", "Thin"], ["bold", "Bold"], ["mono", "Mono"], ["serif", "Serif"]])),
+      row("Big clock", choice("bigClock", [[true, "On"], [false, "Off"]])),
+      row("Hours", choice("clock24", [[false, "12-hour"], [true, "24-hour"]]))),
+    el("div", { class: "set-actions" },
+      el("button", { type: "button", class: "btn ghost small", onclick: runSetup }, "Run the setup again")),
+  ];
+}
+
+function accountPage() {
+  const user = sync.user;
+  if (!sync.ready) {
+    return [el("div", { class: "set-group pad" },
+      el("p", { class: "set-note", style: "margin: 0" }, "Accounts aren't switched on yet: a parent needs to add a database (DATABASE_URL) on Render. Until then, everything is saved on this device."))];
+  }
+  if (!user) {
+    return [
+      el("p", { class: "set-note" }, "Sign in on any computer and your Diamond, notes, code and settings come with you. No email needed."),
+      el("div", { class: "set-group pad" }, MinimalistAccount.form({ onDone: afterSignIn })),
+    ];
+  }
+
+  const badge = el("span", { class: "sync-badge" });
+  paintBadge(badge);
+
+  const fields = (...inputs) => el("div", { class: "set-fields" }, ...inputs);
+  const current = el("input", { type: "password", placeholder: "Current password", autocomplete: "current-password", "aria-label": "Current password" });
+  const next = el("input", { type: "password", placeholder: "New password (8 or more characters)", autocomplete: "new-password", "aria-label": "New password" });
+  const changeButton = el("button", { type: "button", class: "btn small", onclick: async () => {
+    changeButton.disabled = true;
     try {
-      await navigator.clipboard.writeText(codeField.value);
-      showMessage("Diamond code copied.");
-    } catch {
-      codeField.select();
-      showMessage("Select the code and copy it.");
-    }
-  };
-
-  const manage = async (e) => {
-    const button = e.currentTarget;
-    button.disabled = true;
-    try {
-      location.href = (await post("/api/diamond/billing")).url;
+      await MinimalistAccount.changePassword(current.value, next.value);
+      current.value = "";
+      next.value = "";
+      showMessage("Password changed. Other devices are signed out.");
     } catch (err) {
       showMessage(err.message);
-      button.disabled = false;
     }
-  };
+    changeButton.disabled = false;
+  } }, "Change password");
 
-  const classic = () => {
-    document.cookie = "classic=1; path=/; max-age=31536000; samesite=lax";
-    location.href = "/";
-  };
+  const confirmPassword = el("input", { type: "password", placeholder: "Your password", autocomplete: "current-password", "aria-label": "Password to delete the account" });
+  const deleteButton = el("button", { type: "button", class: "btn danger small", onclick: async () => {
+    if (!confirm(`Delete the account ${user.name} for good? Its saved notes, code and settings are deleted too. This can't be undone.`)) return;
+    deleteButton.disabled = true;
+    try {
+      await MinimalistAccount.remove(confirmPassword.value);
+      showMessage("Account deleted.");
+      const diamond = await fetch("/api/diamond", { cache: "no-store" }).then((res) => res.json()).catch(() => ({ member: true }));
+      if (!diamond.member) location.href = "/#diamond";
+      else rebuildApps(["settings"]);
+    } catch (err) {
+      showMessage(err.message);
+      deleteButton.disabled = false;
+    }
+  } }, "Delete account");
 
-  const signOut = async () => {
-    if (!confirm("Sign out of Diamond on this device? You can come back with your Diamond code.")) return;
+  const avatar = el("span", { class: "avatar on" }, user.name[0].toUpperCase());
+  const since = new Date(user.created).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+
+  return [
+    el("div", { class: "set-group pad" },
+      el("div", { class: "set-profile" }, avatar,
+        el("div", {}, el("strong", {}, user.name), el("small", {}, `Since ${since}`))),
+      el("div", { style: "margin-top: 14px" }, badge)),
+    el("div", { class: "set-actions", style: "margin-bottom: 18px" },
+      el("button", { type: "button", class: "btn ghost small", onclick: signOut }, "Sign out")),
+    el("p", { class: "set-label" }, "Change password"),
+    el("div", { class: "set-group pad" }, fields(current, next, el("div", {}, changeButton))),
+    el("p", { class: "set-label" }, "Delete account"),
+    el("div", { class: "set-group pad" },
+      el("p", { class: "set-note" }, "Deletes the account and everything saved in it. What's on this computer stays."),
+      fields(confirmPassword, el("div", {}, deleteButton))),
+  ];
+}
+
+function diamondPage() {
+  const box = el("div", { class: "set-group pad" }, el("p", { class: "set-note", style: "margin: 0" }, "Loading…"));
+  const leave = el("button", { type: "button", class: "btn ghost small", hidden: true, onclick: async () => {
+    if (!confirm("Remove Diamond from this device? You can get it back on the Diamond page.")) return;
     try {
       await post("/api/diamond/signout");
       location.href = "/";
     } catch (err) {
       showMessage(err.message);
     }
-  };
+  } }, "Remove from this device");
 
-  const freeNote = el("p", { class: "set-note", hidden: true }, "Diamond is free for now. On another device, just open Minimalist, go to Diamond and press Get Diamond.");
-  const codeNote = el("p", { class: "set-note" }, "Your Diamond code unlocks Diamond on your other devices: open Minimalist there, go to Diamond, and paste it in. Keep it to yourself.");
-  const codeRow = el("div", { class: "set-code-row" }, codeField, el("button", { type: "button", class: "chip", onclick: copy }, "Copy"));
-  const manageButton = el("button", { type: "button", class: "chip", onclick: manage }, "Manage subscription");
-  paidOnly.push(codeNote, codeRow, manageButton);
+  fetch("/api/diamond", { cache: "no-store" }).then((res) => res.json()).then((data) => {
+    if (data.free) {
+      box.replaceChildren(el("p", { class: "set-note", style: "margin: 0" },
+        "Diamond is free for now. On another device, open Minimalist, go to Diamond and press Get Diamond",
+        sync.user ? ", or just sign in." : "."));
+    } else if (data.code) {
+      const codeField = el("input", { class: "set-code", readonly: true, "aria-label": "Your Diamond code", value: data.code });
+      const copy = async () => {
+        try {
+          await navigator.clipboard.writeText(codeField.value);
+          showMessage("Diamond code copied.");
+        } catch {
+          codeField.select();
+          showMessage("Select the code and copy it.");
+        }
+      };
+      const manage = async (e) => {
+        const button = e.currentTarget;
+        button.disabled = true;
+        try {
+          location.href = (await post("/api/diamond/billing")).url;
+        } catch (err) {
+          showMessage(err.message);
+          button.disabled = false;
+        }
+      };
+      box.replaceChildren(
+        el("p", { class: "set-note" }, "Your Diamond code unlocks Diamond on your other devices: open Minimalist there, go to Diamond, and paste it in. Keep it to yourself."),
+        el("div", { class: "set-code-row" }, codeField, el("button", { type: "button", class: "chip", onclick: copy }, "Copy")),
+        el("div", { class: "set-actions", style: "margin-top: 12px" },
+          el("button", { type: "button", class: "btn small", onclick: manage }, "Manage subscription")));
+    } else {
+      box.replaceChildren(el("p", { class: "set-note", style: "margin: 0" }, "You have Diamond through your account."));
+    }
+    leave.hidden = Boolean(sync.user);
+  }).catch(() => {
+    box.replaceChildren(el("p", { class: "set-note", style: "margin: 0" }, "Couldn't check Diamond right now. Reopen Settings to try again."));
+  });
 
-  body.append(el("div", { class: "settings" },
-    el("h3", {}, "Desktop"),
-    row("Wallpaper", choice("wallpaper", [["dots", "Dots"], ["plain", "Plain"]])),
-    row("Big clock", choice("bigClock", [[true, "On"], [false, "Off"]])),
-    row("Clock", choice("clock24", [[false, "12-hour"], [true, "24-hour"]])),
-    row("Find anything", el("span", { class: "set-note" }, el("kbd", {}, MAC ? "⌘" : "Ctrl"), " ", el("kbd", {}, "K"))),
-    el("h3", {}, "Diamond"),
-    freeNote,
-    codeNote,
-    codeRow,
+  return [
+    box,
     el("div", { class: "set-actions" },
-      manageButton,
-      el("button", { type: "button", class: "chip", onclick: classic }, "Classic Minimalist"),
-      el("button", { type: "button", class: "chip", onclick: signOut }, "Sign out of Diamond"))));
+      el("button", { type: "button", class: "btn ghost small", onclick: goClassic }, "Classic Minimalist"),
+      leave),
+  ];
+}
+
+/* ---------- First-time setup ---------- */
+
+function runSetup() {
+  if (document.querySelector(".setup")) return;
+  closeStart();
+  let index = 0;
+  let accentChosen = false;
+
+  const dots = el("div", { class: "setup-dots", "aria-hidden": "true" });
+  const stepBox = el("div", { class: "setup-stage" });
+  const foot = el("div", { class: "setup-foot" });
+  const card = el("div", { class: "setup-card", role: "dialog", "aria-label": "Set up Diamond" },
+    el("div", { class: "setup-top" }, dots, el("button", { type: "button", class: "setup-skip", onclick: finish }, "Skip setup")),
+    stepBox, foot);
+  const overlay = el("div", { class: "setup" }, card);
+
+  const button = (label, onclick, kind = "btn") => el("button", { type: "button", class: kind, onclick }, label);
+  const next = () => go(index + 1);
+  const back = () => go(index - 1, true);
+  const keys = () => [el("kbd", {}, MAC ? "⌘" : "Ctrl"), " ", el("kbd", {}, "K")];
+
+  const STEPS = [
+    () => ({
+      hero: true,
+      body: [
+        el("div", { class: "setup-gem", html: ICONS.gem }),
+        el("h2", {}, "Welcome to ", el("span", {}, "Diamond")),
+        el("p", {}, "Your own desktop inside Minimalist. Let's make it yours: it takes about 30 seconds."),
+      ],
+      foot: [button("Let's go", next)],
+    }),
+    () => ({
+      body: [
+        el("h2", {}, "Pick a wallpaper"),
+        el("p", {}, "They move! Change it any time in Settings."),
+        wallPicker((item) => {
+          if (!accentChosen && WALL_ACCENT[item.id]) settings.accent = WALL_ACCENT[item.id];
+        }),
+      ],
+      foot: [button("Back", back, "btn ghost"), el("span", { class: "spacer" }), button("Next", next)],
+    }),
+    () => ({
+      body: [
+        el("h2", {}, "Make it yours"),
+        el("p", {}, "Everything changes right away, so you can see it behind this box."),
+        el("div", { class: "setup-rows" },
+          el("div", { class: "setup-row" }, el("span", {}, "Color"), accentPicker(() => { accentChosen = true; })),
+          el("div", { class: "setup-row" }, el("span", {}, "Theme"), choice("theme", [["dark", "Dark"], ["light", "Light"], ["auto", "Auto"]])),
+          el("div", { class: "setup-row" }, el("span", {}, "Taskbar"), choice("taskbar", [["dock", "Dock"], ["bar", "Bar"]])),
+          el("div", { class: "setup-row" }, el("span", {}, "Clock"), choice("clockFont", [["thin", "Thin"], ["bold", "Bold"], ["mono", "Mono"], ["serif", "Serif"]]))),
+      ],
+      foot: [button("Back", back, "btn ghost"), el("span", { class: "spacer" }), button("Next", next)],
+    }),
+    () => {
+      const user = sync.user;
+      let content;
+      if (!sync.ready) {
+        content = el("p", {}, "Accounts aren't switched on yet, so your desktop is saved on this device. You can sign in later from Settings.");
+      } else if (user) {
+        content = el("div", { class: "setup-account-done" },
+          el("span", { class: "avatar on" }, user.name[0].toUpperCase()),
+          el("div", {}, el("strong", {}, `Signed in as ${user.name}`), el("br"), el("small", { class: "set-note" }, "Your desktop saves to your account.")));
+      } else {
+        content = MinimalistAccount.form({ onDone: async (signedIn, how) => {
+          await afterSignIn(signedIn, how);
+          next();
+        } });
+      }
+      return {
+        body: [
+          el("h2", {}, "Save it to an account"),
+          el("p", {}, "Sign in on any computer and your Diamond, notes, code and settings come with you. No email needed."),
+          content,
+        ],
+        foot: [button("Back", back, "btn ghost"), el("span", { class: "spacer" }),
+          user || !sync.ready ? button("Next", next) : button("Skip for now", next, "btn ghost")],
+      };
+    },
+    () => ({
+      body: [
+        el("h2", {}, "A few tricks"),
+        el("p", {}, "That's all you need to know."),
+        el("div", { class: "setup-tips" },
+          el("div", { class: "tip" }, tile("keys", ["#a78bfa", "#6d28d9"]),
+            el("div", {}, el("strong", {}, "Find anything"), el("span", {}, "Press ", ...keys(), " to open any app, game or website."))),
+          el("div", { class: "tip" }, tile("move", ["#60a5fa", "#1d4ed8"]),
+            el("div", {}, el("strong", {}, "Move windows around"), el("span", {}, "Drag a window by its top. Double-click the top to make it fill the screen."))),
+          el("div", { class: "tip" }, tile("focus"),
+            el("div", {}, el("strong", {}, "Stay focused"), el("span", {}, "Start a Focus timer. It keeps going in the dock while you work."))),
+          el("div", { class: "tip" }, tile("settings"),
+            el("div", {}, el("strong", {}, "Change it later"), el("span", {}, "Wallpaper, colors, your account and Classic Minimalist are in Settings.")))),
+      ],
+      foot: [button("Back", back, "btn ghost"), el("span", { class: "spacer" }), button("Next", next)],
+    }),
+    () => ({
+      hero: true,
+      body: [
+        el("div", { class: "setup-gem", html: ICONS.gem }),
+        el("h2", {}, "You're all ", el("span", {}, "set")),
+        el("p", {}, "Have fun, and don't forget your homework."),
+      ],
+      foot: [button("Open my desktop", finish)],
+    }),
+  ];
+
+  function go(to, backwards = false) {
+    index = Math.max(0, Math.min(STEPS.length - 1, to));
+    const step = STEPS[index]();
+    const section = el("section", { class: `setup-step${step.hero ? " setup-hero" : ""}${backwards ? " back" : ""}` }, ...step.body);
+    stepBox.replaceChildren(section);
+    foot.replaceChildren(...step.foot);
+    dots.replaceChildren(...STEPS.map((_, i) => el("i", { class: i === index ? "on" : i < index ? "done" : "" })));
+    (section.querySelector("input") ?? foot.querySelector(".btn:last-child"))?.focus({ preventScroll: true });
+  }
+
+  function finish() {
+    store.raw("setupDone", true);
+    overlay.classList.add("closing");
+    setTimeout(() => overlay.remove(), 350);
+    sparkle();
+    showMessage(`Welcome to Diamond. Press ${MAC ? "⌘" : "Ctrl"} K to find anything.`);
+  }
+
+  document.body.append(overlay);
+  go(0);
+}
+
+// A little burst of sparkles from the middle of the screen.
+function sparkle() {
+  if (stillMotion.matches) return;
+  const colors = [settings.accent, "#ffffff", "#fbbf24", "#f472b6", "#60a5fa", "#34d399"];
+  for (let i = 0; i < 44; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const distance = 120 + Math.random() * 300;
+    const piece = el("i", {
+      class: "burst",
+      style: [
+        `left: ${innerWidth / 2}px`, `top: ${innerHeight / 2}px`,
+        `background: ${colors[i % colors.length]}`,
+        `--dx: ${Math.cos(angle) * distance}px`, `--dy: ${Math.sin(angle) * distance}px`,
+        `--spin: ${Math.round(Math.random() * 720 - 360)}deg`,
+      ].join("; "),
+    });
+    document.body.append(piece);
+    setTimeout(() => piece.remove(), 1200);
+  }
 }
 
 /* ---------- Start ---------- */
@@ -913,12 +1599,19 @@ document.cookie = "classic=; path=/; max-age=0; samesite=lax";
 applySettings();
 renderIcons();
 renderTaskbar();
+renderUser();
 setInterval(() => {
   tickClock();
   tickTimer();
 }, 1000);
 
-if (!store.get("welcomed", false)) {
-  store.set("welcomed", true);
-  showMessage(`Welcome to Diamond. Press ${MAC ? "⌘" : "Ctrl"} K to find anything.`);
-}
+MinimalistAccount.get().then(({ ready, user }) => {
+  sync.ready = ready;
+  sync.user = user;
+  renderUser();
+  if (user) sync.pull();
+  else sync.show("off");
+  rebuildApps(["settings"]);
+});
+
+if (!store.get("setupDone", false)) runSetup();

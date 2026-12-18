@@ -1,0 +1,331 @@
+/* Diamond's wallpapers (drawn by wallpapers.js). All original: gradients,
+   shapes and code, no pictures. */
+
+.wallpaper {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--bg);
+}
+
+.wallpaper > div,
+.wp-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Layers that fill the whole scene. */
+.wp-ember .haze,
+.wp-aurora .stars,
+.wp-ocean .glow {
+  position: absolute;
+  inset: 0;
+}
+
+/* Paused when motion is off, or when a full-screen window covers it. */
+html[data-motion="off"] .wallpaper *,
+html[data-covered] .wallpaper * { animation-play-state: paused !important; }
+
+/* Film grain on top, so gradients don't look flat. */
+/* Wallpaper drawings are filled shapes, not outlines like the icons. */
+.wallpaper svg { stroke: none; }
+
+.grain {
+  position: absolute;
+  inset: -50%;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  opacity: 0.09;
+  mix-blend-mode: overlay;
+}
+
+/* ---------- Dots and Plain ---------- */
+
+.desktop #backdrop { display: none; }
+html[data-wallpaper="dots"] .desktop #backdrop { display: block; }
+
+html[data-wallpaper="plain"] .wallpaper,
+html[data-wallpaper="dots"] .wallpaper {
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
+    var(--bg);
+}
+
+/* ---------- Ember ---------- */
+
+.wp-ember {
+  background:
+    radial-gradient(ellipse 90% 70% at 30% 20%, #3a0610, transparent 70%),
+    radial-gradient(ellipse 80% 60% at 80% 100%, #2a0309, transparent 70%),
+    #070203;
+}
+
+.wp-ember .smoke {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(50px);
+  mix-blend-mode: screen;
+  animation: drift 40s ease-in-out infinite alternate;
+}
+
+.wp-ember .s1 { left: -10%; top: 10%; width: 70vmax; height: 40vmax; background: radial-gradient(closest-side, rgb(170 14 40 / 0.75), transparent); }
+.wp-ember .s2 { right: -15%; top: -10%; width: 60vmax; height: 45vmax; background: radial-gradient(closest-side, rgb(120 8 28 / 0.8), transparent); animation-duration: 52s; animation-delay: -12s; }
+.wp-ember .s3 { left: 20%; bottom: -20%; width: 80vmax; height: 40vmax; background: radial-gradient(closest-side, rgb(200 30 40 / 0.45), transparent); animation-duration: 46s; animation-delay: -30s; }
+.wp-ember .s4 { left: 50%; top: 35%; width: 40vmax; height: 26vmax; background: radial-gradient(closest-side, rgb(255 70 50 / 0.22), transparent); animation-duration: 34s; animation-delay: -8s; }
+.wp-ember .s5 { left: -20%; bottom: 5%; width: 50vmax; height: 30vmax; background: radial-gradient(closest-side, rgb(90 0 20 / 0.9), transparent); animation-duration: 60s; }
+
+@keyframes drift {
+  0% { transform: translate(0, 0) rotate(0deg) scale(1); }
+  50% { transform: translate(6vw, -4vh) rotate(8deg) scale(1.12); }
+  100% { transform: translate(-5vw, 3vh) rotate(-6deg) scale(0.95); }
+}
+
+.wp-ember .moon {
+  position: absolute;
+  top: 12%;
+  right: 14%;
+  width: min(30vmin, 300px);
+  height: min(30vmin, 300px);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 62% 70%, rgb(120 10 20 / 0.55) 0 9%, transparent 10%),
+    radial-gradient(circle at 30% 58%, rgb(140 20 20 / 0.4) 0 6%, transparent 7%),
+    radial-gradient(circle at 70% 30%, rgb(140 20 20 / 0.3) 0 5%, transparent 6%),
+    radial-gradient(circle at 36% 32%, #ffe1c2, #ff9a5c 32%, #ec4528 62%, #8f1515 92%);
+  box-shadow: 0 0 80px 20px rgb(255 70 40 / 0.4), 0 0 220px 60px rgb(220 30 40 / 0.3);
+  animation: moon-glow 7s ease-in-out infinite alternate;
+}
+
+@keyframes moon-glow {
+  to { box-shadow: 0 0 110px 30px rgb(255 80 40 / 0.5), 0 0 280px 90px rgb(220 30 40 / 0.35); transform: scale(1.02); }
+}
+
+.wp-ember .haze {
+  background: linear-gradient(to top, rgb(40 2 8 / 0.95), transparent 45%);
+}
+
+/* ---------- Aurora ---------- */
+
+.wp-aurora {
+  background: linear-gradient(#01030c, #061233 55%, #0b1f4a 80%, #071430);
+}
+
+.wp-aurora .stars {
+  background:
+    radial-gradient(1px 1px at 12% 18%, #fff, transparent),
+    radial-gradient(1px 1px at 28% 8%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 42% 24%, #fff, transparent),
+    radial-gradient(1px 1px at 58% 12%, #cbd5ff, transparent),
+    radial-gradient(1px 1px at 71% 30%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 86% 9%, #fff, transparent),
+    radial-gradient(1px 1px at 93% 26%, #fff, transparent),
+    radial-gradient(1px 1px at 5% 36%, #fff, transparent),
+    radial-gradient(1px 1px at 36% 40%, #dbeafe, transparent),
+    radial-gradient(1px 1px at 64% 44%, #fff, transparent);
+  background-size: 520px 420px;
+  opacity: 0.8;
+  animation: twinkle 5s ease-in-out infinite alternate;
+}
+
+@keyframes twinkle {
+  to { opacity: 0.45; }
+}
+
+.wp-aurora .ribbon {
+  position: absolute;
+  left: -20%;
+  width: 140%;
+  height: 46%;
+  border-radius: 50%;
+  filter: blur(26px);
+  mix-blend-mode: screen;
+  transform-origin: 50% 100%;
+  animation: sway 16s ease-in-out infinite alternate;
+  /* Soft edges, with light rays running up and down like curtains. */
+  -webkit-mask: radial-gradient(ellipse 48% 34% at 50% 60%, #000 25%, transparent 72%);
+  mask: radial-gradient(ellipse 48% 34% at 50% 60%, #000 25%, transparent 72%);
+}
+
+.wp-aurora .ribbon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, rgb(0 0 0 / 0.35) 0 14px, transparent 14px 40px);
+  mix-blend-mode: multiply;
+}
+
+.wp-aurora .r1 {
+  top: 6%;
+  background: linear-gradient(transparent 20%, rgb(52 211 153 / 0.9) 55%, rgb(34 211 238 / 0.5) 75%, transparent);
+  rotate: -6deg;
+}
+
+.wp-aurora .r2 {
+  top: 14%;
+  background: linear-gradient(transparent 20%, rgb(167 139 250 / 0.7) 50%, rgb(56 189 248 / 0.45) 75%, transparent);
+  rotate: 5deg;
+  animation-duration: 22s;
+  animation-delay: -7s;
+}
+
+.wp-aurora .r3 {
+  top: 22%;
+  background: linear-gradient(transparent 25%, rgb(16 185 129 / 0.6) 55%, rgb(236 72 153 / 0.4) 80%, transparent);
+  rotate: -2deg;
+  animation-duration: 19s;
+  animation-delay: -12s;
+}
+
+@keyframes sway {
+  0% { transform: translateX(-4%) skewX(-12deg) scaleY(0.9); opacity: 0.7; }
+  50% { transform: translateX(3%) skewX(8deg) scaleY(1.15); opacity: 1; }
+  100% { transform: translateX(6%) skewX(-4deg) scaleY(0.95); opacity: 0.8; }
+}
+
+.wp-aurora .hills {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 34%;
+}
+
+.wp-aurora .hills svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- Synthwave (the canvas draws it all) ---------- */
+
+.wp-synth { background: linear-gradient(#090018, #2b0a4f 50%, #05000c 60%); }
+
+/* ---------- Galaxy ---------- */
+
+.wp-galaxy {
+  background:
+    radial-gradient(ellipse 45% 35% at 30% 40%, rgb(109 40 217 / 0.45), transparent 70%),
+    radial-gradient(ellipse 40% 30% at 72% 62%, rgb(219 39 119 / 0.32), transparent 70%),
+    radial-gradient(ellipse 30% 25% at 60% 25%, rgb(37 99 235 / 0.3), transparent 70%),
+    radial-gradient(ellipse 60% 20% at 50% 50%, rgb(255 255 255 / 0.05), transparent 70%),
+    #02010a;
+  animation: nebula 60s ease-in-out infinite alternate;
+}
+
+@keyframes nebula {
+  to { filter: hue-rotate(35deg) brightness(1.15); transform: scale(1.08) rotate(2deg); }
+}
+
+/* ---------- Ocean ---------- */
+
+.wp-ocean {
+  background: linear-gradient(#0b1026 0%, #2e1f5e 30%, #9d2f7a 46%, #f0766a 54%, #fbbf77 58%, #f0766a 58.5%);
+}
+
+.wp-ocean .moon {
+  position: absolute;
+  top: 37%;
+  left: 50%;
+  width: min(22vmin, 220px);
+  height: min(22vmin, 220px);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 40%, #fffbea, #ffd27a 45%, #ff8f6b 80%);
+  box-shadow: 0 0 90px 30px rgb(255 160 110 / 0.5);
+  transform: translateX(-50%);
+}
+
+.wp-ocean .glow {
+  background: radial-gradient(ellipse 60% 25% at 50% 55%, rgb(255 170 120 / 0.55), transparent 70%);
+}
+
+.wp-ocean .shine {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: 58%;
+  width: min(18vmin, 180px);
+  height: 42%;
+  background: repeating-linear-gradient(transparent 0 6px, rgb(255 210 150 / 0.5) 6px 9px);
+  -webkit-mask: linear-gradient(rgb(0 0 0 / 0.9), transparent);
+  mask: linear-gradient(rgb(0 0 0 / 0.9), transparent);
+  transform: translateX(-50%);
+  filter: blur(1.5px);
+  animation: shimmer 3s ease-in-out infinite alternate;
+}
+
+@keyframes shimmer {
+  to { opacity: 0.55; transform: translateX(-50%) scaleX(1.25); }
+}
+
+.wp-ocean .wave {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: flex;
+  width: 200%;
+  animation: roll 26s linear infinite;
+}
+
+.wp-ocean .wave svg {
+  flex: none;
+  width: 50%;
+  height: 100%;
+}
+
+.wp-ocean .w1 { height: 49%; animation-duration: 40s; }
+.wp-ocean .w2 { z-index: 2; height: 38%; animation-duration: 30s; animation-direction: reverse; }
+.wp-ocean .w3 { z-index: 2; height: 27%; animation-duration: 22s; }
+.wp-ocean .w4 { z-index: 2; height: 16%; animation-duration: 16s; animation-direction: reverse; }
+
+.wp-ocean .w1 path { fill: #3b2463; }
+.wp-ocean .w2 path { fill: rgb(30 27 75 / 0.92); }
+.wp-ocean .w3 path { fill: rgb(17 24 64 / 0.95); }
+.wp-ocean .w4 path { fill: #070d26; }
+
+@keyframes roll {
+  to { transform: translateX(-50%); }
+}
+
+/* ---------- Liquid ---------- */
+
+.wp-liquid { background: #07060f; }
+
+.wp-liquid .blob {
+  position: absolute;
+  width: 60vmax;
+  height: 60vmax;
+  border-radius: 50%;
+  filter: blur(70px);
+  mix-blend-mode: screen;
+  opacity: 0.85;
+  animation: float 28s ease-in-out infinite alternate;
+}
+
+.wp-liquid .b1 { left: -15%; top: -20%; background: radial-gradient(closest-side, #7c3aed, transparent); }
+.wp-liquid .b2 { right: -20%; top: -10%; background: radial-gradient(closest-side, #06b6d4, transparent); animation-duration: 34s; animation-delay: -10s; }
+.wp-liquid .b3 { left: 10%; bottom: -35%; background: radial-gradient(closest-side, #f43f5e, transparent); animation-duration: 31s; animation-delay: -20s; }
+.wp-liquid .b4 { right: -10%; bottom: -30%; background: radial-gradient(closest-side, #f59e0b, transparent); width: 45vmax; height: 45vmax; animation-duration: 26s; animation-delay: -5s; }
+.wp-liquid .b5 { left: 35%; top: 20%; background: radial-gradient(closest-side, #22c55e, transparent); width: 35vmax; height: 35vmax; opacity: 0.5; animation-duration: 38s; }
+
+@keyframes float {
+  0% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(18vw, 12vh) scale(1.2); }
+  66% { transform: translate(-10vw, 20vh) scale(0.85); }
+  100% { transform: translate(8vw, -8vh) scale(1.1); }
+}
+
+/* ---------- Your picture ---------- */
+
+/* A gradient until there is a picture (pictures stay on the device they were added on). */
+.wp-photo {
+  background: linear-gradient(135deg, #334155, #0f172a) center / cover no-repeat;
+}
+
+.wp-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgb(0 0 0 / 0.25), transparent 30%, transparent 70%, rgb(0 0 0 / 0.35));
+}

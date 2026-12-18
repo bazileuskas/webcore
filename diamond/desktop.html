@@ -1,14 +1,26 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Minimalist</title>
+  <title>Minimalist Diamond</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/diamond/desktop.css">
+  <link rel="stylesheet" href="/diamond/wallpapers.css">
+  <script>
+    // Theme and wallpaper before anything shows, so it doesn't flash.
+    try {
+      const saved = JSON.parse(localStorage.getItem("diamond.settings")) || {};
+      const root = document.documentElement;
+      if (saved.theme === "auto") delete root.dataset.theme;
+      else if (saved.theme) root.dataset.theme = saved.theme;
+      if (saved.wallpaper) root.dataset.wallpaper = saved.wallpaper;
+    } catch {}
+  </script>
 </head>
 <body class="desktop">
+  <div id="wallpaper" class="wallpaper" aria-hidden="true"></div>
   <canvas id="backdrop" aria-hidden="true"></canvas>
 
   <header class="clock" aria-hidden="true">
@@ -20,32 +32,52 @@
 
   <main id="windows" class="windows"></main>
 
-  <footer class="taskbar" aria-label="Taskbar">
-    <button id="start" class="task start" type="button" aria-label="Find apps, games and sites">
+  <footer id="taskbar" class="taskbar" aria-label="Taskbar">
+    <button id="start" class="task start" type="button" data-name="Start" aria-label="Start" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5h10l3.5 5L12 19.5 3.5 9.5z"/><path d="M3.5 9.5h17"/><path d="M10 4.5 8.5 9.5l3.5 10 3.5-10L14 4.5"/></svg>
     </button>
     <span class="task-sep" aria-hidden="true"></span>
     <div id="task-apps" class="task-apps"></div>
     <span class="task-sep" aria-hidden="true"></span>
     <button id="task-timer" class="task-timer" type="button" title="Focus timer" hidden></button>
-    <span id="task-clock" class="task-clock"></span>
+    <div class="task-clock"><span id="task-clock"></span><small id="task-date"></small></div>
   </footer>
 
-  <div id="launcher" class="launcher" hidden>
-    <div class="launcher-panel" role="dialog" aria-label="Find">
-      <form id="launcher-form" class="launcher-form" autocomplete="off">
-        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="launcher-input" type="text" placeholder="Search apps, games or the web" spellcheck="false" autocapitalize="off" aria-label="Search apps, games or the web" aria-controls="launcher-list">
+  <div id="start-menu" class="start-menu" hidden>
+    <div class="start-panel" role="dialog" aria-label="Start">
+      <form id="start-form" class="start-search" autocomplete="off">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="start-input" type="text" placeholder="Search apps, games or the web" spellcheck="false" autocapitalize="off" aria-label="Search apps, games or the web" aria-controls="start-results">
+        <span class="start-keys" id="start-keys"></span>
       </form>
-      <ul id="launcher-list" class="launcher-list" role="listbox" aria-label="Results"></ul>
-      <p class="launcher-hint"><span><kbd>↑</kbd><kbd>↓</kbd> choose</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></p>
+      <div id="start-home" class="start-home">
+        <h4>Apps</h4>
+        <div id="start-apps" class="start-apps"></div>
+        <h4>Play something</h4>
+        <div id="start-games" class="start-games"></div>
+      </div>
+      <ul id="start-results" class="start-results" role="listbox" aria-label="Results" hidden></ul>
+      <footer class="start-foot">
+        <button id="start-user" class="start-user" type="button">
+          <span class="avatar" id="start-avatar" aria-hidden="true"></span>
+          <span class="start-user-text"><strong id="start-user-name">Sign in</strong><small id="start-user-note">Keep your stuff on every device</small></span>
+        </button>
+        <button id="start-settings" class="start-icon" type="button" title="Settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9"/><path d="M17 7h3"/><path d="M4 17h3"/><path d="M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+        </button>
+        <button id="start-classic" class="start-icon" type="button" title="Classic Minimalist" aria-label="Classic Minimalist">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 16l-4-4 4-4"/><path d="M6 12h10"/></svg>
+        </button>
+      </footer>
     </div>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+  <script src="/account.js"></script>
   <script src="/catalog.js"></script>
   <script src="/background.js"></script>
+  <script src="/diamond/wallpapers.js"></script>
   <script src="/diamond/desktop.js"></script>
 </body>
 </html>

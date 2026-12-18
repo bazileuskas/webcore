@@ -13,9 +13,10 @@ The **•••** button in the bottom-left corner opens the menu:
 - **AI**: a chat with Claude, set up as a friendly schoolwork helper.
 - **Apps**: Discord, Spotify, Google Docs, Desmos and more.
 - **Diamond**: free for now (one click on Get Diamond). It turns Minimalist into a
-  whole desktop: windows you can drag, resize and stack, a taskbar and clock,
-  <kbd>Ctrl</kbd> <kbd>K</kbd> to find anything, and extra apps (Notepad, Code,
-  Calculator, Focus timer).
+  whole desktop: moving wallpapers (Ember, Aurora, Synthwave, Galaxy, Ocean,
+  Liquid, or your own picture), glass windows you can drag, resize and stack, a
+  dock, a Start menu (<kbd>Ctrl</kbd> <kbd>K</kbd>), a first-time setup, extra
+  apps (Notepad, Code, Calculator, Focus timer), and syncing to an account.
 
 Built on [Scramjet](https://github.com/MercuryWorkshop/scramjet) (rewrites
 pages so they work inside the proxy) and
@@ -135,6 +136,7 @@ never as plain text. Accounts need somewhere to keep them:
 | Diamond payments | `src/diamond.js` (Stripe, price, Diamond codes) |
 | Accounts | `src/accounts.js` (server) and `public/account.js` (sign-in form) |
 | Diamond Desktop | `diamond/desktop.js` and `diamond/desktop.css` (only members can load these) |
+| Diamond wallpapers | `diamond/wallpapers.js` and `diamond/wallpapers.css` |
 | Colors | the variables at the top of `public/style.css` |
 | Server | `src/index.js` (video search is in `src/youtube.js`) |
 
