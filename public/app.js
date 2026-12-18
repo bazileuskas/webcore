@@ -3,9 +3,15 @@
 
 const TRANSPORT = "/transport.mjs";
 const WISP_URL = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/wisp/`;
-const VIEWS = ["browse", "games", "watch", "ai", "apps"];
+const VIEWS = ["browse", "games", "watch", "ai", "apps", "diamond"];
+// Inside a Diamond Desktop window, this page talks to the Desktop around it.
+const EMBED = document.documentElement.dataset.embed !== undefined;
 
 const $ = (id) => document.getElementById(id);
+
+function tellDesktop(message, details = {}) {
+  if (EMBED) parent.postMessage({ minimalist: message, ...details }, location.origin);
+}
 
 const { ScramjetController } = $scramjetLoadController();
 const scramjet = new ScramjetController({
@@ -99,9 +105,10 @@ function showView(view) {
     if (link.dataset.view === view) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  history.replaceState(null, "", view === "browse" ? location.pathname : `#${view}`);
+  history.replaceState(null, "", view === "browse" ? `${location.pathname}${EMBED ? "?embed=1" : ""}` : `${EMBED ? "?embed=1" : ""}#${view}`);
   // With a mouse, start typing straight away (on phones this would pop up the keyboard).
   if (view === "ai" && matchMedia("(pointer: fine)").matches) chatInput.focus({ preventScroll: true });
+  if (view === "diamond") loadDiamond();
 }
 
 function closeDock() {
@@ -146,7 +153,10 @@ function showScreen(screen) {
   home.hidden = screen !== home;
   results.hidden = screen !== results;
   browser.hidden = screen !== browser;
-  if (screen !== browser) page.frame.src = "about:blank";
+  if (screen !== browser) {
+    page.frame.src = "about:blank";
+    tellDesktop("title", { title: "" });
+  }
 }
 
 // Turns what the user typed into a URL: full URLs pass through, things that
@@ -177,6 +187,12 @@ let fromResults = false;
 let firstUrl = null;
 
 async function openSite(url, { viaResults = false } = {}) {
+  // In a Desktop window, games, apps and AI links open in a new Browser
+  // window instead of replacing this one.
+  if (EMBED && currentView !== "browse") {
+    tellDesktop("open", { url });
+    return;
+  }
   try {
     await whenReady();
   } catch (err) {
@@ -201,6 +217,9 @@ function showHome() {
 page.addEventListener("urlchange", (e) => {
   firstUrl ??= e.url;
   if (document.activeElement !== barInput) barInput.value = e.url;
+  try {
+    tellDesktop("title", { title: new URL(e.url).hostname.replace(/^www\./, "") });
+  } catch {}
 });
 page.addEventListener("navigate", () => { loader.hidden = false; });
 page.frame.addEventListener("load", () => { loader.hidden = true; });
@@ -776,9 +795,85 @@ $("chat-new").addEventListener("click", () => {
 
 $("apps-grid").replaceChildren(...APPS.map((app) => tile({ ...app, image: `/api/icon/${app.domain}` })));
 
+/* ---------- Diamond ---------- */
+
+// The paid Desktop. Stripe handles the payment; the server keeps track of
+// who's a member (/api/diamond).
+const diamondNote = $("diamond-note");
+const diamondGet = $("diamond-get");
+
+async function postJson(path, body) {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: body ? { "content-type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Something went wrong. Try again in a moment.");
+  return data;
+}
+
+async function loadDiamond() {
+  try {
+    const res = await fetch("/api/diamond");
+    const data = await res.json();
+    $("diamond-price").textContent = data.price;
+    $("diamond-buy").hidden = data.member;
+    $("diamond-member").hidden = !data.member;
+    $("diamond-restore").hidden = data.member;
+    diamondGet.disabled = !data.ready;
+    if (!data.ready) diamondNote.textContent = "Diamond isn't on sale yet: a parent needs to set up payments (a Stripe key on Render).";
+  } catch {
+    diamondNote.textContent = "Couldn't check Diamond right now. Try again in a moment.";
+  }
+}
+
+diamondGet.addEventListener("click", async () => {
+  diamondGet.disabled = true;
+  diamondNote.textContent = "Opening checkout…";
+  try {
+    // Stripe's checkout page can't run inside a Desktop window.
+    const { url } = await postJson("/api/diamond/checkout");
+    if (EMBED) window.top.location.href = url;
+    else location.href = url;
+  } catch (err) {
+    diamondNote.textContent = err.message;
+    diamondGet.disabled = false;
+  }
+});
+
+$("diamond-billing").addEventListener("click", async (e) => {
+  const button = e.currentTarget;
+  button.disabled = true;
+  try {
+    location.href = (await postJson("/api/diamond/billing")).url;
+  } catch (err) {
+    showMessage(err.message);
+    button.disabled = false;
+  }
+});
+
+$("diamond-restore").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const code = $("diamond-code").value.trim();
+  if (!code) return;
+  try {
+    await postJson("/api/diamond/restore", { code });
+    location.href = "/desktop";
+  } catch (err) {
+    showMessage(err.message);
+  }
+});
+
 /* ---------- Keyboard ---------- */
 
 document.addEventListener("keydown", (e) => {
+  // In a Desktop window, Ctrl K opens the Desktop's search.
+  if (EMBED && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    tellDesktop("launcher");
+    return;
+  }
   if (e.key === "Escape") closeDock();
   if (e.key !== "/" || e.target.closest?.("input, textarea")) return;
   const field = {

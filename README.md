@@ -12,6 +12,10 @@ The **•••** button in the bottom-left corner opens the menu:
 - **Watch**: search and watch YouTube videos without going to youtube.com.
 - **AI**: a chat with Claude, set up as a friendly schoolwork helper.
 - **Apps**: Discord, Spotify, Google Docs, Desmos and more.
+- **Diamond**: the paid version (€5.99 a month). It turns Minimalist into a
+  whole desktop: windows you can drag, resize and stack, a taskbar and clock,
+  <kbd>Ctrl</kbd> <kbd>K</kbd> to find anything, and extra apps (Notepad, Code,
+  Calculator, Focus timer).
 
 Built on [Scramjet](https://github.com/MercuryWorkshop/scramjet) (rewrites
 pages so they work inside the proxy) and
@@ -77,6 +81,34 @@ site. Change the daily limit by adding an `AI_DAILY_LIMIT` variable on Render.
 To make it cheaper, change `MODEL` in `src/chat.js` to `claude-haiku-5-5`
 (far cheaper per message, but less smart).
 
+## Set up Diamond payments (for a parent)
+
+Diamond is sold through [Stripe](https://stripe.com), which shows its own
+checkout page, takes the card, and sends receipts. Stripe accounts are for
+adults, and the money, Stripe's fees, taxes and refunds belong to whoever owns
+the account. Until a key is added, the Diamond page says it isn't on sale yet.
+
+1. Make an account at https://dashboard.stripe.com. Start in **test mode**:
+   test keys start with `sk_test_`, and the card `4242 4242 4242 4242` (any
+   future date, any CVC) pays without real money.
+2. Turn on Stripe's **customer portal** (search the Dashboard for "Customer
+   portal"). That's where members change their card or cancel.
+3. On Render, open the service, go to **Environment**, and add
+   `STRIPE_SECRET_KEY` with the secret key. A restricted key works too, if it
+   can create Checkout Sessions and customer portal sessions and read
+   Subscriptions.
+4. Buy Diamond on the site with the test card and check that the Desktop
+   opens. Then switch Stripe to live mode and replace the key with the live
+   one (`sk_live_…`).
+
+The price is set by `DIAMOND_PRICE` (in cents, default `599`) and
+`DIAMOND_CURRENCY` (default `eur`). There's no database: after paying, the
+member's browser keeps a signed **Diamond code** naming their Stripe
+subscription, and the server asks Stripe every 10 minutes whether it's still
+paid. Members can copy the code from the Desktop's Settings to unlock Diamond on
+another device. `DIAMOND_SECRET` signs the codes (Render makes one; if it
+changes, members need to buy or restore again).
+
 ## Change things
 
 | What | Where |
@@ -85,6 +117,8 @@ To make it cheaper, change `MODEL` in `src/chat.js` to `claude-haiku-5-5`
 | Quick links on the home page | `public/index.html` (the `.links` buttons) |
 | Search | `src/search.js` (server) and the "Search results" part of `public/app.js` |
 | AI | `src/chat.js` (model, limits, instructions) and the "AI" part of `public/app.js` |
+| Diamond payments | `src/diamond.js` (Stripe, price, Diamond codes) |
+| Diamond Desktop | `diamond/desktop.js` and `diamond/desktop.css` (only members can load these) |
 | Colors | the variables at the top of `public/style.css` |
 | Server | `src/index.js` (video search is in `src/youtube.js`) |
 

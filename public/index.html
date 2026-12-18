@@ -7,6 +7,10 @@
   <meta name="description" content="Minimalist — a clean, simple web proxy.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
+  <script>
+    // Inside a Diamond Desktop window: no menu and no background of its own.
+    if (window.parent !== window && new URLSearchParams(location.search).has("embed")) document.documentElement.dataset.embed = "";
+  </script>
 </head>
 <body>
   <canvas id="backdrop" aria-hidden="true"></canvas>
@@ -171,6 +175,51 @@
     </div>
   </section>
 
+  <!-- Diamond -->
+  <section id="view-diamond" class="view page" hidden>
+    <div class="page-inner diamond">
+      <header class="page-head">
+        <h1 class="page-title">diamond<span class="dot">.</span></h1>
+        <p class="page-sub">Minimalist, as a whole desktop</p>
+      </header>
+
+      <div class="diamond-show" aria-hidden="true">
+        <div class="mock-clock">9:41</div>
+        <div class="mock-win mock-a"><i></i><b></b><b></b><b></b></div>
+        <div class="mock-win mock-b"><i></i><b></b><b></b></div>
+        <div class="mock-win mock-c"><i></i><b></b></div>
+        <div class="mock-bar"><u></u><u></u><u></u><u></u><u></u><u></u></div>
+      </div>
+
+      <ul class="diamond-perks">
+        <li><strong>A desktop</strong><span>Windows you can drag, resize and stack, with a taskbar and a big clock.</span></li>
+        <li><strong>Side by side</strong><span>A game, a video and the AI open at once, each in its own window.</span></li>
+        <li><strong>Find anything</strong><span>Press <kbd>Ctrl</kbd> <kbd>K</kbd> to open any app, game or website in a keystroke.</span></li>
+        <li><strong>New apps</strong><span>Notepad, Code (with a live preview), Calculator and a Focus timer.</span></li>
+      </ul>
+
+      <div class="diamond-buy" id="diamond-buy">
+        <p class="diamond-price"><span id="diamond-price">€5.99</span> a month</p>
+        <button id="diamond-get" class="diamond-button" type="button">Get Diamond</button>
+        <p id="diamond-note" class="diamond-note">Cancel any time. Payment is handled by Stripe.</p>
+      </div>
+
+      <div class="diamond-buy" id="diamond-member" hidden>
+        <p class="diamond-price">You have Diamond</p>
+        <a class="diamond-button" href="/desktop">Open the Desktop</a>
+        <button id="diamond-billing" class="chip" type="button">Manage subscription</button>
+      </div>
+
+      <form id="diamond-restore" class="diamond-restore" autocomplete="off">
+        <label for="diamond-code">Already have Diamond on another device? Paste your Diamond code (it's in the Desktop's Settings).</label>
+        <div class="diamond-restore-row">
+          <input id="diamond-code" type="text" placeholder="md1.…" spellcheck="false" autocapitalize="off">
+          <button class="chip" type="submit">Unlock</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
   <!-- Menu -->
   <nav id="dock" class="dock" aria-label="Sections">
     <div class="dock-menu" id="dock-menu">
@@ -194,6 +243,10 @@
         <a href="#apps" data-view="apps">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.75"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.75"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.75"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.75"/></svg>
           Apps
+        </a>
+        <a href="#diamond" data-view="diamond">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5h10l3.5 5L12 19.5 3.5 9.5z"/><path d="M3.5 9.5h17"/><path d="M10 4.5 8.5 9.5l3.5 10 3.5-10L14 4.5"/></svg>
+          Diamond
         </a>
       </div>
     </div>

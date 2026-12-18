@@ -946,11 +946,12 @@ kbd {
 }
 
 /* Items appear one after another, starting nearest the button. */
-.dock-panel a:nth-child(5) { --delay: 0ms; }
-.dock-panel a:nth-child(4) { --delay: 30ms; }
-.dock-panel a:nth-child(3) { --delay: 60ms; }
-.dock-panel a:nth-child(2) { --delay: 90ms; }
-.dock-panel a:nth-child(1) { --delay: 120ms; }
+.dock-panel a:nth-child(6) { --delay: 0ms; }
+.dock-panel a:nth-child(5) { --delay: 30ms; }
+.dock-panel a:nth-child(4) { --delay: 60ms; }
+.dock-panel a:nth-child(3) { --delay: 90ms; }
+.dock-panel a:nth-child(2) { --delay: 120ms; }
+.dock-panel a:nth-child(1) { --delay: 150ms; }
 
 .dock-panel a:hover,
 .dock-panel a:focus-visible {
@@ -995,6 +996,191 @@ kbd {
   color: var(--fg);
   transform: rotate(90deg);
 }
+
+/* Diamond */
+
+.diamond { max-width: 760px; }
+
+/* A tiny picture of the Desktop, drawn with boxes. */
+.diamond-show {
+  position: relative;
+  height: 260px;
+  margin-bottom: 36px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background:
+    radial-gradient(circle, var(--faint) 0.8px, transparent 1.2px) 0 0 / 18px 18px,
+    var(--bg);
+  box-shadow: var(--shadow);
+}
+
+.mock-clock {
+  position: absolute;
+  top: 22px;
+  left: 50%;
+  font-size: 40px;
+  font-weight: 200;
+  letter-spacing: -0.05em;
+  transform: translateX(-50%);
+}
+
+.mock-win {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 30px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 12px 32px -10px rgb(0 0 0 / 0.25);
+  animation: mock-float 6s ease-in-out infinite;
+}
+
+.mock-win i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.mock-win b {
+  display: block;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--hover);
+}
+
+.mock-win b:nth-of-type(2) { width: 70%; }
+.mock-win b:nth-of-type(3) { width: 45%; }
+
+.mock-a { left: 8%; top: 92px; width: 40%; height: 120px; }
+.mock-b { left: 38%; top: 70px; width: 34%; height: 104px; animation-delay: -2s; }
+.mock-c { right: 7%; top: 112px; width: 22%; height: 84px; animation-delay: -4s; }
+
+.mock-bar {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  display: flex;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  transform: translateX(-50%);
+}
+
+.mock-bar u {
+  width: 14px;
+  height: 14px;
+  border-radius: 5px;
+  background: var(--line);
+}
+
+.mock-bar u:first-child { background: var(--fg); }
+
+@keyframes mock-float {
+  50% { transform: translateY(-5px); }
+}
+
+.diamond-perks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 24px 32px;
+  margin: 0 0 40px;
+  padding: 0;
+  list-style: none;
+}
+
+.diamond-perks li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.diamond-perks strong { font-size: 15px; font-weight: 600; }
+.diamond-perks span { color: var(--muted); font-size: 14px; line-height: 1.5; }
+
+.diamond-buy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 32px 24px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--field);
+  text-align: center;
+}
+
+.diamond-price {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.diamond-price span {
+  color: var(--fg);
+  font-size: 40px;
+  font-weight: 300;
+  letter-spacing: -0.04em;
+}
+
+.diamond-button {
+  min-width: 200px;
+  padding: 13px 28px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 15px;
+  text-decoration: none;
+  transition: transform 0.2s var(--ease), opacity 0.2s;
+}
+
+.diamond-button:hover { transform: translateY(-1px); }
+.diamond-button:disabled { opacity: 0.35; transform: none; cursor: var(--cursor); }
+
+.diamond-note {
+  margin: 0;
+  color: var(--faint);
+  font-size: 13px;
+}
+
+.diamond-restore {
+  margin-top: 28px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.diamond-restore-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.diamond-restore input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--field);
+  font-size: 13px;
+  outline: none;
+}
+
+.diamond-restore input:focus { border-color: var(--muted); }
+
+/* Inside a Diamond Desktop window, the Desktop has the menu and background. */
+html[data-embed] #dock,
+html[data-embed] #backdrop,
+html[data-embed] .hint { display: none; }
 
 /* Messages */
 

@@ -4,6 +4,8 @@
 // then wobble back into place when it moves on, like water around a finger.
 // It only animates while something is moving, so it costs nothing when idle.
 (() => {
+  // Pages inside Diamond Desktop windows show the Desktop's dots instead.
+  if (document.documentElement.dataset.embed !== undefined) return;
   const canvas = document.getElementById("backdrop");
   const ctx = canvas.getContext("2d");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -120,9 +122,9 @@
   }
 
   // Websites cover the whole background, so there's no point animating
-  // behind them.
+  // behind them. (The Desktop has no such frame.)
   function covered() {
-    return document.getElementById("frame").getClientRects().length > 0;
+    return (document.getElementById("frame")?.getClientRects().length ?? 0) > 0;
   }
 
   function start() {

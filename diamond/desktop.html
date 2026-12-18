@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Minimalist</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/diamond/desktop.css">
+</head>
+<body class="desktop">
+  <canvas id="backdrop" aria-hidden="true"></canvas>
+
+  <header class="clock" aria-hidden="true">
+    <div class="clock-time"><span id="clock-time"></span><small id="clock-period"></small></div>
+    <p id="clock-date"></p>
+  </header>
+
+  <nav id="icons" class="icons" aria-label="Apps"></nav>
+
+  <main id="windows" class="windows"></main>
+
+  <footer class="taskbar" aria-label="Taskbar">
+    <button id="start" class="task start" type="button" aria-label="Find apps, games and sites">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5h10l3.5 5L12 19.5 3.5 9.5z"/><path d="M3.5 9.5h17"/><path d="M10 4.5 8.5 9.5l3.5 10 3.5-10L14 4.5"/></svg>
+    </button>
+    <span class="task-sep" aria-hidden="true"></span>
+    <div id="task-apps" class="task-apps"></div>
+    <span class="task-sep" aria-hidden="true"></span>
+    <button id="task-timer" class="task-timer" type="button" title="Focus timer" hidden></button>
+    <span id="task-clock" class="task-clock"></span>
+  </footer>
+
+  <div id="launcher" class="launcher" hidden>
+    <div class="launcher-panel" role="dialog" aria-label="Find">
+      <form id="launcher-form" class="launcher-form" autocomplete="off">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="launcher-input" type="text" placeholder="Search apps, games or the web" spellcheck="false" autocapitalize="off" aria-label="Search apps, games or the web" aria-controls="launcher-list">
+      </form>
+      <ul id="launcher-list" class="launcher-list" role="listbox" aria-label="Results"></ul>
+      <p class="launcher-hint"><span><kbd>↑</kbd><kbd>↓</kbd> choose</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></p>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/catalog.js"></script>
+  <script src="/background.js"></script>
+  <script src="/diamond/desktop.js"></script>
+</body>
+</html>

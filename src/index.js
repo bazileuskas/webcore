@@ -9,8 +9,12 @@ import { baremuxPath } from "@mercuryworkshop/bare-mux/node";
 import { searchVideos } from "./youtube.js";
 import { searchWeb, SearchError } from "./search.js";
 import { chatReady, cleanHistory, streamChat, chatErrorMessage } from "./chat.js";
+import {
+  diamondReady, diamondPrice, readCode, startCheckout, finishCheckout, isMember, billingPage, DiamondError,
+} from "./diamond.js";
 
 const publicPath = fileURLToPath(new URL("../public/", import.meta.url));
+const diamondPath = fileURLToPath(new URL("../diamond/", import.meta.url));
 // This package has no Node entry point that gives its folder, so find it directly.
 const libcurlPath = dirname(createRequire(import.meta.url).resolve("@mercuryworkshop/libcurl-transport"));
 const port = Number(process.env.PORT) || 8080;
@@ -21,6 +25,17 @@ const app = express();
 // Render's front door passes on each visitor's address, which the search and
 // AI limits below use.
 app.set("trust proxy", 1);
+
+// Diamond members start on the Desktop, unless they picked Classic Minimalist
+// (the "classic" cookie). Pages inside Desktop windows (?embed) and searches
+// in the address (?q=) still get the normal page.
+app.get("/", async (req, res, next) => {
+  if (req.query.embed !== undefined || req.query.q !== undefined || /(?:^|;\s*)classic=1/.test(req.headers.cookie ?? "")) return next();
+  const member = await isMember(diamondCode(req)).catch(() => false);
+  if (!member) return next();
+  res.set("Cache-Control", "no-store");
+  res.redirect("/desktop");
+});
 
 app.use(express.static(publicPath));
 app.use("/scram/", express.static(scramjetPath));
@@ -115,6 +130,109 @@ app.post("/api/chat", express.json({ limit: "200kb" }), async (req, res) => {
   }
   res.end();
 });
+
+// Diamond: the paid Desktop. The member's Diamond code lives in a cookie.
+const DIAMOND_COOKIE = "diamond";
+const underDiamondLimit = perVisitorLimit(10, 10 * 60 * 1000);
+
+function diamondCode(req) {
+  for (const part of (req.headers.cookie ?? "").split(";")) {
+    const [name, ...value] = part.trim().split("=");
+    if (name === DIAMOND_COOKIE) return decodeURIComponent(value.join("="));
+  }
+  return "";
+}
+
+function setDiamondCode(req, res, code) {
+  const options = { httpOnly: true, secure: req.secure, sameSite: "lax", path: "/" };
+  if (code) res.cookie(DIAMOND_COOKIE, code, { ...options, maxAge: 400 * 24 * 60 * 60 * 1000 });
+  else res.clearCookie(DIAMOND_COOKIE, options);
+}
+
+const siteOrigin = (req) => `${req.protocol}://${req.get("host")}`;
+
+function diamondFailed(res, err) {
+  if (!(err instanceof DiamondError)) console.warn("Diamond failed:", err.message);
+  res.status(err.status ?? 502).json({ error: err instanceof DiamondError ? err.message : "Something went wrong. Try again in a moment." });
+}
+
+app.get("/api/diamond", async (req, res) => {
+  const code = diamondCode(req);
+  let member = false;
+  try {
+    member = await isMember(code);
+  } catch {}
+  res.set("Cache-Control", "no-store");
+  res.json({ ready: diamondReady(), price: diamondPrice(), member, code: member ? code : undefined });
+});
+
+app.post("/api/diamond/checkout", async (req, res) => {
+  if (!diamondReady()) {
+    return res.status(503).json({ error: "Diamond isn't set up yet: a parent needs to add a STRIPE_SECRET_KEY on Render." });
+  }
+  if (!underDiamondLimit(req.ip)) return res.status(429).json({ error: "Too many tries. Wait a few minutes." });
+  try {
+    res.json({ url: await startCheckout(siteOrigin(req)) });
+  } catch (err) {
+    diamondFailed(res, err);
+  }
+});
+
+app.get("/api/diamond/done", async (req, res) => {
+  try {
+    const code = diamondReady() ? await finishCheckout(String(req.query.session ?? "")) : null;
+    if (!code) return res.redirect("/#diamond");
+    setDiamondCode(req, res, code);
+    res.redirect("/desktop");
+  } catch (err) {
+    console.warn("Diamond checkout check failed:", err.message);
+    res.redirect("/#diamond");
+  }
+});
+
+// Unlocks Diamond on another device with the member's Diamond code.
+app.post("/api/diamond/restore", express.json({ limit: "2kb" }), async (req, res) => {
+  if (!underDiamondLimit(req.ip)) return res.status(429).json({ error: "Too many tries. Wait a few minutes." });
+  const code = String(req.body?.code ?? "").trim();
+  if (!readCode(code)) return res.status(400).json({ error: "That Diamond code isn't right. Copy it again from a device that has Diamond." });
+  try {
+    if (!(await isMember(code))) return res.status(402).json({ error: "That Diamond subscription has ended." });
+    setDiamondCode(req, res, code);
+    res.json({ ok: true });
+  } catch (err) {
+    diamondFailed(res, err);
+  }
+});
+
+app.post("/api/diamond/billing", async (req, res) => {
+  try {
+    res.json({ url: await billingPage(diamondCode(req), `${siteOrigin(req)}/desktop`) });
+  } catch (err) {
+    diamondFailed(res, err);
+  }
+});
+
+app.post("/api/diamond/signout", (req, res) => {
+  setDiamondCode(req, res, "");
+  res.json({ ok: true });
+});
+
+// The Desktop and its files are only for members.
+async function membersOnly(req, res, next) {
+  try {
+    if (await isMember(diamondCode(req))) return next();
+  } catch {
+    return res.status(503).send("Couldn't check your Diamond right now. Reload in a moment.");
+  }
+  if (req.originalUrl.startsWith("/diamond/")) return res.status(403).end();
+  res.redirect("/#diamond");
+}
+
+app.get("/desktop", membersOnly, (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.sendFile(join(diamondPath, "desktop.html"));
+});
+app.use("/diamond/", membersOnly, express.static(diamondPath, { index: false }));
 
 // Watch: video search, and thumbnails served from here so they load even
 // where YouTube's image server is blocked.

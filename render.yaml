@@ -13,3 +13,7 @@ services:
         sync: false # set in Render's dashboard, never stored in the code
       - key: ANTHROPIC_API_KEY
         sync: false # for the AI section; set in Render's dashboard
+      - key: STRIPE_SECRET_KEY
+        sync: false # for Diamond payments; a parent sets it in Render's dashboard
+      - key: DIAMOND_SECRET
+        generateValue: true # signs Diamond codes; Render makes a random one
