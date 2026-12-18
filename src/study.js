@@ -1,7 +1,8 @@
 // Study (a Diamond app): Claude reads a topic, or a worksheet, notes or a
 // homework screenshot, and makes a study sheet and a quiz for it. Uses the
-// same ANTHROPIC_API_KEY as the AI chat (see chat.js).
+// same key as the AI chat (see aiKey in chat.js).
 import Anthropic from "@anthropic-ai/sdk";
+import { aiKey } from "./chat.js";
 
 const MODEL = "claude-opus-5-5";
 // Medium effort: quiz answers have to be right, so a bit more thinking than
@@ -98,7 +99,7 @@ export async function makePlan(request, signal) {
   if (request.note) lines.push(`The student's note: ${request.note}`);
   content.push({ type: "text", text: lines.join("\n\n") });
 
-  client ??= new Anthropic();
+  client ??= new Anthropic({ apiKey: aiKey() });
   const stream = client.beta.messages.stream(
     {
       model: MODEL,

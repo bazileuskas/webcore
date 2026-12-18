@@ -84,7 +84,8 @@ Minimalist uses (Claude Opus 5.5), a typical message costs about 1 to 2 cents.
 2. In the Console's limits settings, set a monthly spend limit you're
    comfortable with.
 3. On Render, open the service, go to **Environment**, and add a variable
-   named `ANTHROPIC_API_KEY` with the key as the value. Save.
+   named `ANTHROPIC_API_KEY` with the key as the value. Save. (A key named
+   `ANTHROPIC_KEY`, for example from a linked environment group, works too.)
 
 Minimalist also limits the AI itself: 20 messages per person every 10 minutes,
 answers of at most about 3,000 words, and 150 messages a day for the whole

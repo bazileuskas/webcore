@@ -1,6 +1,6 @@
 // The AI section: a chat with Claude (https://claude.com), streamed to the
-// page as it writes. The key comes from the ANTHROPIC_API_KEY environment
-// variable, so it never goes into the code.
+// page as it writes. The key comes from the ANTHROPIC_API_KEY (or
+// ANTHROPIC_KEY) environment variable, so it never goes into the code.
 import Anthropic from "@anthropic-ai/sdk";
 
 // Claude Opus 5.5 at low effort: quick answers, and cheaper than higher
@@ -20,8 +20,14 @@ Keep answers short unless someone asks for more detail. Reply in the language th
 
 let client = null;
 
+// The key, from ANTHROPIC_API_KEY or, failing that, ANTHROPIC_KEY (the name
+// used in a linked Render environment group).
+export function aiKey() {
+  return process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_KEY || "";
+}
+
 export function chatReady() {
-  return Boolean(process.env.ANTHROPIC_API_KEY);
+  return Boolean(aiKey());
 }
 
 // Checks the conversation sent by the page and keeps the latest part of it.
@@ -42,7 +48,7 @@ export function cleanHistory(list) {
 // Streams Claude's answer, calling send({ text }) for each new piece. Returns
 // why it stopped ("end_turn", "max_tokens", "refusal", ...).
 export async function streamChat(messages, send, signal) {
-  client ??= new Anthropic();
+  client ??= new Anthropic({ apiKey: aiKey() });
   const stream = client.beta.messages.stream(
     {
       model: MODEL,
