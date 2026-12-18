@@ -17,6 +17,9 @@ import {
   startAccounts, userFromSession, makeSession, signUp, logIn, changePassword, deleteAccount, setDiamond,
   saveData, readData, publicUser, AccountError,
 } from "./accounts.js";
+import {
+  watch, listFriends, addFriend, answerRequest, removeFriend, block, unblock, readMessages, sendMessage, markRead,
+} from "./friends.js";
 
 const publicPath = fileURLToPath(new URL("../public/", import.meta.url));
 const diamondPath = fileURLToPath(new URL("../diamond/", import.meta.url));
@@ -513,6 +516,37 @@ app.put("/api/account/data", express.json({ limit: "300kb" }), async (req, res) 
     accountFailed(res, err);
   }
 });
+
+/* Chat: friends and messages (see friends.js). Everything needs an account. */
+
+// Runs a chat action for the signed-in person and sends back its result.
+const forUser = (action) => async (req, res) => {
+  const user = await needUser(req, res);
+  if (!user) return;
+  res.set("Cache-Control", "no-store");
+  try {
+    res.json((await action(user, req)) ?? { ok: true });
+  } catch (err) {
+    accountFailed(res, err);
+  }
+};
+
+// New messages and friend requests, as they happen.
+app.get("/api/live", async (req, res) => {
+  const user = await needUser(req, res);
+  if (!user) return;
+  if (!watch(user, res)) res.status(429).json({ error: "Chat is open in too many tabs. Close some." });
+});
+
+app.get("/api/friends", forUser((user) => listFriends(user)));
+app.post("/api/friends/add", smallJson, forUser((user, req) => addFriend(user, req.body?.name)));
+app.post("/api/friends/answer", smallJson, forUser((user, req) => answerRequest(user, req.body?.name, req.body?.accept === true)));
+app.post("/api/friends/remove", smallJson, forUser((user, req) => removeFriend(user, req.body?.name)));
+app.post("/api/friends/block", smallJson, forUser((user, req) => block(user, req.body?.name)));
+app.post("/api/friends/unblock", smallJson, forUser((user, req) => unblock(user, req.body?.name)));
+app.get("/api/messages/:name", forUser((user, req) => readMessages(user, req.params.name, req.query.before)));
+app.post("/api/messages/:name", express.json({ limit: "16kb" }), forUser((user, req) => sendMessage(user, req.params.name, req.body?.text)));
+app.post("/api/messages/:name/read", smallJson, forUser((user, req) => markRead(user, req.params.name, req.body?.upTo)));
 
 // Watch: video search, and thumbnails served from here so they load even
 // where YouTube's image server is blocked.

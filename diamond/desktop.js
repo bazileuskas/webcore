@@ -1,9 +1,9 @@
 "use strict";
-/*global GAMES, APPS, Wallpapers, MinimalistAccount, StudyApp*/
+/*global GAMES, APPS, Wallpapers, MinimalistAccount, StudyApp, ChatApp*/
 
 // The Minimalist Desktop (Diamond): wallpapers, windows you can drag, resize
 // and stack, a dock, a Start menu (Ctrl K), a first-time setup, and syncing
-// to a Minimalist account. Browse, Games, Watch, AI and Apps are the normal
+// to a Minimalist account, and Chat with friends. Browse, Games, Watch, AI and Apps are the normal
 // Minimalist pages, loaded in windows with ?embed=1; the other apps are
 // built here.
 
@@ -68,6 +68,7 @@ const ICONS = {
   code: svg('<path d="M8.5 8 4.5 12l4 4"/><path d="M15.5 8l4 4-4 4"/><path d="M13.5 5.5l-3 13"/>'),
   calc: svg('<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M8.5 7.5h7"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>'),
   study: svg('<path d="M12 6.5c-2-1.6-4.9-2-8-1.5v13c3.1-.5 6 0 8 1.5 2-1.5 4.9-2 8-1.5V5c-3.1-.5-6-.1-8 1.5z"/><path d="M12 6.5v13"/>'),
+  chat: svg('<path d="M5.5 4.5h13a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H12l-4.5 3.5v-3.5h-2a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"/><path d="M8.5 9h7"/><path d="M8.5 12.5h4"/>'),
   focus: svg('<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V10"/><path d="M9.5 2.5h5"/><path d="M18.5 6.5l1.2-1.2"/>'),
   settings: svg('<path d="M4 7h9"/><path d="M17 7h3"/><path d="M4 17h3"/><path d="M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
   search: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
@@ -86,6 +87,7 @@ const APP_LIST = [
   { id: "ai", name: "AI", page: "ai", size: [760, 660], colors: ["#c084fc", "#7c3aed"] },
   { id: "apps", name: "Apps", page: "apps", size: [880, 600], colors: ["#fcd34d", "#ea580c"] },
   { id: "study", name: "Study", size: [1120, 720], full: true, build: (body, win) => StudyApp.build(body, win), colors: ["#38bdf8", "#4f46e5"] },
+  { id: "chat", name: "Chat", size: [880, 600], build: (body, win) => ChatApp.build(body, win), colors: ["#34d399", "#0e7490"] },
   { id: "notes", name: "Notepad", size: [720, 500], build: buildNotes, colors: ["#fde68a", "#f59e0b"] },
   { id: "code", name: "Code", size: [1020, 620], build: buildCode, colors: ["#64748b", "#0f172a"] },
   { id: "calc", name: "Calculator", size: [300, 450], fixed: true, build: buildCalc, colors: ["#fdba74", "#c2410c"] },
@@ -93,7 +95,7 @@ const APP_LIST = [
   { id: "settings", name: "Settings", size: [720, 580], build: buildSettings, colors: ["#d4d4d8", "#52525b"] },
 ];
 const APP = Object.fromEntries(APP_LIST.map((app) => [app.id, app]));
-const PINNED = ["browse", "games", "watch", "ai", "study", "notes", "code"];
+const PINNED = ["browse", "games", "watch", "ai", "chat", "study", "notes", "code"];
 
 // A colored app icon. Other icons (Settings' pages, tips) borrow the look.
 function tile(id, colors = APP[id]?.colors) {
@@ -104,15 +106,24 @@ function tile(id, colors = APP[id]?.colors) {
 
 const toast = $("toast");
 let toastTimer = 0;
+let toastAction = null;
 
-function showMessage(message, hint = "Tap to close") {
+// A message at the bottom of the screen. With an action, clicking it runs
+// the action (like opening a chat).
+function showMessage(message, hint = "Tap to close", action = null) {
   toast.replaceChildren(message, el("small", {}, hint));
   toast.hidden = false;
+  toastAction = action;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toast.hidden = true; }, 7000);
 }
 
-toast.addEventListener("click", () => { toast.hidden = true; });
+toast.addEventListener("click", () => {
+  toast.hidden = true;
+  const action = toastAction;
+  toastAction = null;
+  action?.();
+});
 
 /* ---------- Settings ---------- */
 
@@ -273,10 +284,13 @@ function createWindow(app, options) {
     app.build(win.body, win);
   }
 
+  // Every edge and corner resizes the window.
   if (!app.fixed) {
-    const grip = el("span", { class: "win-resize", "aria-hidden": "true" });
-    grip.addEventListener("pointerdown", (e) => startResize(win, e));
-    win.el.append(grip);
+    for (const edge of ["n", "e", "s", "w", "ne", "nw", "se", "sw"]) {
+      const grip = el("span", { class: `win-resize ${edge}`, "aria-hidden": "true" });
+      grip.addEventListener("pointerdown", (e) => startResize(win, e, edge));
+      win.el.append(grip);
+    }
   }
   win.el.addEventListener("pointerdown", () => focusWindow(win), true);
   bar.addEventListener("pointerdown", (e) => startDrag(win, e));
@@ -322,11 +336,15 @@ function place(win) {
   if (small.matches || win.app.full) setMax(win, true);
 }
 
+// The smallest a window can be.
+const MIN_W = 280;
+const MIN_H = 180;
+
 // Moves and sizes a window, keeping its title bar on screen.
 function setRect(win, rect) {
   const { w: width, h: height } = area();
-  const w = Math.round(Math.max(280, Math.min(rect.w, width)));
-  const h = Math.round(Math.max(180, Math.min(rect.h, height)));
+  const w = Math.round(Math.max(MIN_W, Math.min(rect.w, width)));
+  const h = Math.round(Math.max(MIN_H, Math.min(rect.h, height)));
   const x = Math.round(Math.min(Math.max(rect.x, 120 - w), width - 120));
   const y = Math.round(Math.min(Math.max(rect.y, 0), height - 44));
   win.rect = { x, y, w, h };
@@ -419,25 +437,86 @@ function track(e, target, onMove, onEnd) {
   target.addEventListener("pointercancel", end);
 }
 
-function startDrag(win, e) {
-  if (e.button !== 0 || win.max || e.target.closest("button")) return;
-  e.preventDefault();
-  const { x, y } = win.rect;
-  const startX = e.clientX;
-  const startY = e.clientY;
-  track(e, e.currentTarget,
-    (ev) => setRect(win, { ...win.rect, x: x + ev.clientX - startX, y: y + ev.clientY - startY }),
-    () => remember(win));
+// Dropping a window at the top of the screen makes it full screen, and at
+// the left or right edge makes it fill that half. This shows where it'll go.
+const snapGhost = el("div", { class: "snap-ghost", hidden: true });
+layer.append(snapGhost);
+
+function snapZone(ev) {
+  const box = layer.getBoundingClientRect();
+  if (ev.clientY - box.top <= 4) return "max";
+  if (ev.clientX - box.left <= 4) return "left";
+  if (box.right - ev.clientX <= 4) return "right";
+  return null;
 }
 
-function startResize(win, e) {
+function snapRect(zone) {
+  const { w, h } = area();
+  const half = Math.round(w / 2);
+  return zone === "left" ? { x: 0, y: 0, w: half, h } : zone === "right" ? { x: half, y: 0, w: w - half, h } : { x: 0, y: 0, w, h };
+}
+
+function startDrag(win, e) {
+  if (e.button !== 0 || e.target.closest("button") || (win.max && small.matches)) return;
+  e.preventDefault();
+  let { x, y } = win.rect;
+  const startX = e.clientX;
+  const startY = e.clientY;
+  let zone = null;
+  track(e, e.currentTarget,
+    (ev) => {
+      // Dragging a full-screen window shrinks it back, under the pointer.
+      if (win.max) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 8) return;
+        const share = startX / Math.max(1, area().w);
+        setMax(win, false);
+        x = startX - win.rect.w * share;
+        y = 0;
+      }
+      setRect(win, { ...win.rect, x: x + ev.clientX - startX, y: y + ev.clientY - startY });
+      zone = win.app.fixed ? null : snapZone(ev);
+      snapGhost.hidden = !zone;
+      if (zone) {
+        const r = snapRect(zone);
+        Object.assign(snapGhost.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+      }
+    },
+    () => {
+      snapGhost.hidden = true;
+      if (zone === "max") return setMax(win, true);
+      if (zone) setRect(win, snapRect(zone));
+      if (!win.max) remember(win);
+    });
+}
+
+function startResize(win, e, edge) {
   if (e.button !== 0 || win.max) return;
   e.preventDefault();
-  const { w, h } = win.rect;
+  e.stopPropagation();
+  const start = { ...win.rect };
   const startX = e.clientX;
   const startY = e.clientY;
   track(e, e.currentTarget,
-    (ev) => setRect(win, { ...win.rect, w: w + ev.clientX - startX, h: h + ev.clientY - startY }),
+    (ev) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      let { x, y, w, h } = start;
+      if (edge.includes("e")) w = start.w + dx;
+      if (edge.includes("s")) h = start.h + dy;
+      if (edge.includes("w")) {
+        w = Math.max(MIN_W, start.w - dx);
+        x = start.x + start.w - w;
+      }
+      if (edge.includes("n")) {
+        h = Math.max(MIN_H, start.h - dy);
+        y = start.y + start.h - h;
+        if (y < 0) {
+          h += y;
+          y = 0;
+        }
+      }
+      setRect(win, { x, y, w, h });
+    },
     () => remember(win));
 }
 
@@ -457,19 +536,29 @@ function renderIcons() {
       el("span", { class: "icon-name" }, app.name))));
 }
 
+// Numbers on dock icons (Chat's unread messages).
+const badges = {};
+
+function setBadge(id, count) {
+  if ((badges[id] ?? 0) === count) return;
+  badges[id] = count;
+  renderTaskbar();
+}
+
 function renderTaskbar() {
   const ids = [...new Set([...PINNED, ...windows.map((win) => win.app.id)])];
   $("task-apps").replaceChildren(...ids.map((id) => {
     const app = APP[id];
     const open = windows.some((win) => win.app === app);
     const front = active?.app === app;
+    const count = badges[id] ?? 0;
     return el("button", {
       type: "button",
       class: `task${open ? " running" : ""}${front ? " active" : ""}`,
       "data-name": app.name,
-      "aria-label": app.name,
+      "aria-label": count ? `${app.name} (${count} new)` : app.name,
       onclick: () => taskClick(app),
-    }, tile(id));
+    }, tile(id), count ? el("span", { class: "task-badge" }, count > 99 ? "99+" : String(count)) : "");
   }));
 }
 
@@ -786,6 +875,7 @@ MinimalistAccount.onChange((user) => {
   if (user) sync.ready = true;
   sync.show(user ? "saved" : "off");
   renderUser();
+  ChatApp.setUser(sync.ready, user);
 });
 
 // After signing in (here, in Settings or in the setup): an account that
@@ -1603,6 +1693,11 @@ function sparkle() {
 document.cookie = "classic=; path=/; max-age=0; samesite=lax";
 applySettings();
 StudyApp.start({ el, svg, store, showMessage, chime, openApp });
+ChatApp.start({
+  el, svg, tile, showMessage, openApp, setBadge,
+  signedIn: afterSignIn,
+  setTitle: (win, text) => { win.title.textContent = text; },
+});
 renderIcons();
 renderTaskbar();
 renderUser();
@@ -1617,6 +1712,7 @@ MinimalistAccount.get().then(({ ready, user }) => {
   renderUser();
   if (user) sync.pull();
   else sync.show("off");
+  ChatApp.setUser(ready, user);
   rebuildApps(["settings"]);
 });
 

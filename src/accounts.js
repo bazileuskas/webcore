@@ -39,12 +39,52 @@ const TABLE = `CREATE TABLE IF NOT EXISTS minimalist_users (
 )`;
 const FIELDS = ["password", "version", "diamond", "data", "data_at"];
 
+// Chat (see friends.js): friendships (asked or accepted), blocks, messages
+// between two friends, and how far each person has read. A pair of people is
+// always stored as (a, b) with a < b. Deleting an account deletes all of it.
+const CHAT_TABLES = [
+  `CREATE TABLE IF NOT EXISTS minimalist_friends (
+    a INTEGER NOT NULL REFERENCES minimalist_users(id) ON DELETE CASCADE,
+    b INTEGER NOT NULL REFERENCES minimalist_users(id) ON DELETE CASCADE,
+    status TEXT NOT NULL,
+    asked_by INTEGER NOT NULL,
+    created_at BIGINT NOT NULL,
+    PRIMARY KEY (a, b)
+  )`,
+  `CREATE TABLE IF NOT EXISTS minimalist_blocks (
+    blocker INTEGER NOT NULL REFERENCES minimalist_users(id) ON DELETE CASCADE,
+    blocked INTEGER NOT NULL REFERENCES minimalist_users(id) ON DELETE CASCADE,
+    PRIMARY KEY (blocker, blocked)
+  )`,
+  `CREATE TABLE IF NOT EXISTS minimalist_messages (
+    id BIGSERIAL PRIMARY KEY,
+    a INTEGER NOT NULL REFERENCES minimalist_users(id) ON DELETE CASCADE,
+    b INTEGER NOT NULL REFERENCES minimalist_users(id) ON DELETE CASCADE,
+    sender INTEGER NOT NULL,
+    body TEXT NOT NULL,
+    created_at BIGINT NOT NULL
+  )`,
+  "CREATE INDEX IF NOT EXISTS minimalist_messages_pair ON minimalist_messages (a, b, id)",
+  `CREATE TABLE IF NOT EXISTS minimalist_reads (
+    user_id INTEGER NOT NULL REFERENCES minimalist_users(id) ON DELETE CASCADE,
+    other_id INTEGER NOT NULL REFERENCES minimalist_users(id) ON DELETE CASCADE,
+    last_read BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, other_id)
+  )`,
+];
+// Only the newest messages between two people are kept.
+export const KEEP_MESSAGES = 500;
+
 const fromRow = (row) => (row ? { ...row, id: Number(row.id), data_at: Number(row.data_at), created_at: Number(row.created_at) } : null);
+const pair = (x, y) => (x < y ? [x, y] : [y, x]);
+const friendRow = (row) => row && { a: Number(row.a), b: Number(row.b), status: row.status, asked_by: Number(row.asked_by), created_at: Number(row.created_at) };
+const messageRow = (row) => ({ id: Number(row.id), sender: Number(row.sender), body: row.body, at: Number(row.created_at) });
 
 // Accounts in a SQL database. `query(text, params)` returns { rows }, like
 // pg's Pool.query.
 export async function sqlStore(query) {
   await query(TABLE);
+  for (const table of CHAT_TABLES) await query(table);
   return {
     kind: "database",
     async byName(key) {
@@ -69,6 +109,106 @@ export async function sqlStore(query) {
     async remove(id) {
       await query("DELETE FROM minimalist_users WHERE id = $1", [id]);
     },
+
+    /* Chat */
+    async friendship(x, y) {
+      const [a, b] = pair(x, y);
+      return friendRow((await query("SELECT * FROM minimalist_friends WHERE a = $1 AND b = $2", [a, b])).rows[0]) ?? null;
+    },
+    async saveFriendship(x, y, status, askedBy) {
+      const [a, b] = pair(x, y);
+      await query(
+        `INSERT INTO minimalist_friends (a, b, status, asked_by, created_at) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (a, b) DO UPDATE SET status = $3, asked_by = $4`,
+        [a, b, status, askedBy, Date.now()],
+      );
+    },
+    // Ends a friendship (or a request) and deletes their messages.
+    async endFriendship(x, y) {
+      const [a, b] = pair(x, y);
+      await query("DELETE FROM minimalist_friends WHERE a = $1 AND b = $2", [a, b]);
+      await query("DELETE FROM minimalist_messages WHERE a = $1 AND b = $2", [a, b]);
+      await query("DELETE FROM minimalist_reads WHERE (user_id = $1 AND other_id = $2) OR (user_id = $2 AND other_id = $1)", [a, b]);
+    },
+    // Everyone this person is friends with or has a request with: [{ id, name, status, asked_by }].
+    async friendshipsOf(id) {
+      const { rows } = await query(
+        `SELECT f.status, f.asked_by, f.created_at, u.id, u.name FROM minimalist_friends f
+         JOIN minimalist_users u ON u.id = CASE WHEN f.a = $1 THEN f.b ELSE f.a END
+         WHERE f.a = $1 OR f.b = $1`,
+        [id],
+      );
+      return rows.map((row) => ({ id: Number(row.id), name: row.name, status: row.status, asked_by: Number(row.asked_by), at: Number(row.created_at) }));
+    },
+    async block(blocker, blocked) {
+      await query("INSERT INTO minimalist_blocks (blocker, blocked) VALUES ($1, $2) ON CONFLICT DO NOTHING", [blocker, blocked]);
+    },
+    async unblock(blocker, blocked) {
+      await query("DELETE FROM minimalist_blocks WHERE blocker = $1 AND blocked = $2", [blocker, blocked]);
+    },
+    async blocksOf(id) {
+      const { rows } = await query(
+        "SELECT u.id, u.name FROM minimalist_blocks k JOIN minimalist_users u ON u.id = k.blocked WHERE k.blocker = $1",
+        [id],
+      );
+      return rows.map((row) => ({ id: Number(row.id), name: row.name }));
+    },
+    // True if either has blocked the other.
+    async blocked(x, y) {
+      const { rows } = await query(
+        "SELECT 1 FROM minimalist_blocks WHERE (blocker = $1 AND blocked = $2) OR (blocker = $2 AND blocked = $1) LIMIT 1",
+        [x, y],
+      );
+      return rows.length > 0;
+    },
+    async addMessage(sender, to, body) {
+      const [a, b] = pair(sender, to);
+      const { rows } = await query(
+        "INSERT INTO minimalist_messages (a, b, sender, body, created_at) VALUES ($1, $2, $3, $4, $5) RETURNING *",
+        [a, b, sender, body, Date.now()],
+      );
+      await query(
+        `DELETE FROM minimalist_messages WHERE a = $1 AND b = $2 AND id <= (
+           SELECT id FROM minimalist_messages WHERE a = $1 AND b = $2 ORDER BY id DESC OFFSET $3 LIMIT 1)`,
+        [a, b, KEEP_MESSAGES],
+      );
+      return messageRow(rows[0]);
+    },
+    // Up to `limit` messages before message `before` (or the newest), oldest first.
+    async messages(x, y, before, limit) {
+      const [a, b] = pair(x, y);
+      const { rows } = await query(
+        "SELECT * FROM minimalist_messages WHERE a = $1 AND b = $2 AND id < $3 ORDER BY id DESC LIMIT $4",
+        [a, b, before || Number.MAX_SAFE_INTEGER, limit],
+      );
+      return rows.map(messageRow).reverse();
+    },
+    // The newest message with each person: { otherId: message }.
+    async lastMessages(id) {
+      const { rows } = await query(
+        `SELECT DISTINCT ON (a, b) * FROM minimalist_messages WHERE a = $1 OR b = $1 ORDER BY a, b, id DESC`,
+        [id],
+      );
+      return Object.fromEntries(rows.map((row) => [Number(row.a) === id ? Number(row.b) : Number(row.a), messageRow(row)]));
+    },
+    // How many messages from each person haven't been read: { otherId: count }.
+    async unreadCounts(id) {
+      const { rows } = await query(
+        `SELECT m.sender, COUNT(*) AS count FROM minimalist_messages m
+         LEFT JOIN minimalist_reads r ON r.user_id = $1 AND r.other_id = m.sender
+         WHERE (m.a = $1 OR m.b = $1) AND m.sender <> $1 AND m.id > COALESCE(r.last_read, 0)
+         GROUP BY m.sender`,
+        [id],
+      );
+      return Object.fromEntries(rows.map((row) => [Number(row.sender), Number(row.count)]));
+    },
+    async setRead(id, other, upTo) {
+      await query(
+        `INSERT INTO minimalist_reads (user_id, other_id, last_read) VALUES ($1, $2, $3)
+         ON CONFLICT (user_id, other_id) DO UPDATE SET last_read = GREATEST(minimalist_reads.last_read, $3)`,
+        [id, other, upTo],
+      );
+    },
   };
 }
 
@@ -91,10 +231,23 @@ export async function fileStore(folder) {
     });
     return writing;
   };
+  // Chat, in the same file (see sqlStore for what each part is).
+  saved.friends ??= [];
+  saved.blocks ??= [];
+  saved.messages ??= {};
+  saved.nextMessage ??= 1;
+  saved.reads ??= {};
   await save();
   const find = (test) => {
     const user = saved.users.find(test);
     return user ? { ...user } : null;
+  };
+  const nameOf = (id) => saved.users.find((user) => user.id === id)?.name;
+  const chatKey = (x, y) => pair(x, y).join(":");
+  const forget = (x, y) => {
+    delete saved.messages[chatKey(x, y)];
+    delete saved.reads[`${x}:${y}`];
+    delete saved.reads[`${y}:${x}`];
   };
   return {
     kind: "file",
@@ -120,6 +273,86 @@ export async function fileStore(folder) {
     },
     async remove(id) {
       saved.users = saved.users.filter((user) => user.id !== id);
+      for (const f of saved.friends) if (f.a === id || f.b === id) forget(f.a, f.b);
+      saved.friends = saved.friends.filter((f) => f.a !== id && f.b !== id);
+      saved.blocks = saved.blocks.filter((k) => k.blocker !== id && k.blocked !== id);
+      await save();
+    },
+
+    /* Chat */
+    async friendship(x, y) {
+      const [a, b] = pair(x, y);
+      const row = saved.friends.find((f) => f.a === a && f.b === b);
+      return row ? { ...row } : null;
+    },
+    async saveFriendship(x, y, status, askedBy) {
+      const [a, b] = pair(x, y);
+      const row = saved.friends.find((f) => f.a === a && f.b === b);
+      if (row) Object.assign(row, { status, asked_by: askedBy });
+      else saved.friends.push({ a, b, status, asked_by: askedBy, created_at: Date.now() });
+      await save();
+    },
+    async endFriendship(x, y) {
+      const [a, b] = pair(x, y);
+      saved.friends = saved.friends.filter((f) => !(f.a === a && f.b === b));
+      forget(a, b);
+      await save();
+    },
+    async friendshipsOf(id) {
+      return saved.friends.filter((f) => f.a === id || f.b === id).map((f) => {
+        const other = f.a === id ? f.b : f.a;
+        return { id: other, name: nameOf(other), status: f.status, asked_by: f.asked_by, at: f.created_at };
+      }).filter((f) => f.name);
+    },
+    async block(blocker, blocked) {
+      if (!saved.blocks.some((k) => k.blocker === blocker && k.blocked === blocked)) saved.blocks.push({ blocker, blocked });
+      await save();
+    },
+    async unblock(blocker, blocked) {
+      saved.blocks = saved.blocks.filter((k) => !(k.blocker === blocker && k.blocked === blocked));
+      await save();
+    },
+    async blocksOf(id) {
+      return saved.blocks.filter((k) => k.blocker === id).map((k) => ({ id: k.blocked, name: nameOf(k.blocked) })).filter((k) => k.name);
+    },
+    async blocked(x, y) {
+      return saved.blocks.some((k) => (k.blocker === x && k.blocked === y) || (k.blocker === y && k.blocked === x));
+    },
+    async addMessage(sender, to, body) {
+      const list = (saved.messages[chatKey(sender, to)] ??= []);
+      const message = { id: saved.nextMessage++, sender, body, at: Date.now() };
+      list.push(message);
+      if (list.length > KEEP_MESSAGES) list.splice(0, list.length - KEEP_MESSAGES);
+      await save();
+      return { ...message };
+    },
+    async messages(x, y, before, limit) {
+      const list = (saved.messages[chatKey(x, y)] ?? []).filter((m) => !before || m.id < before);
+      return list.slice(-limit).map((m) => ({ ...m }));
+    },
+    async lastMessages(id) {
+      const out = {};
+      for (const f of saved.friends) {
+        if (f.a !== id && f.b !== id) continue;
+        const last = saved.messages[chatKey(f.a, f.b)]?.at(-1);
+        if (last) out[f.a === id ? f.b : f.a] = { ...last };
+      }
+      return out;
+    },
+    async unreadCounts(id) {
+      const out = {};
+      for (const f of saved.friends) {
+        if (f.a !== id && f.b !== id) continue;
+        const other = f.a === id ? f.b : f.a;
+        const read = saved.reads[`${id}:${other}`] ?? 0;
+        const count = (saved.messages[chatKey(id, other)] ?? []).filter((m) => m.sender === other && m.id > read).length;
+        if (count) out[other] = count;
+      }
+      return out;
+    },
+    async setRead(id, other, upTo) {
+      const key = `${id}:${other}`;
+      saved.reads[key] = Math.max(saved.reads[key] ?? 0, upTo);
       await save();
     },
   };
@@ -155,6 +388,9 @@ export async function startAccounts() {
 }
 
 export const accountsReady = () => store !== null;
+// Where accounts are kept, for chat (friends.js).
+export const accountStore = () => store;
+export const findUser = (name) => store.byName(String(name ?? "").trim().toLowerCase());
 
 /* ---------- Passwords ---------- */
 

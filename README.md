@@ -14,9 +14,11 @@ The **•••** button in the bottom-left corner opens the menu:
 - **Apps**: Discord, Spotify, Google Docs, Desmos and more.
 - **Diamond**: free for now (one click on Get Diamond). It turns Minimalist into a
   whole desktop: moving wallpapers (Ember, Aurora, Synthwave, Galaxy, Ocean,
-  Liquid, or your own picture), glass windows you can drag, resize and stack, a
-  dock, a Start menu (<kbd>Ctrl</kbd> <kbd>K</kbd>), a first-time setup, extra
-  apps (Notepad, Code, Calculator, Focus timer, Study), and syncing to an account.
+  Liquid, or your own picture), glass windows you can drag, stack and resize
+  from any edge or corner (drag one to the top of the screen for full screen,
+  or to the left or right edge for half), a dock, a Start menu (<kbd>Ctrl</kbd>
+  <kbd>K</kbd>), a first-time setup, extra apps (Chat, Notepad, Code,
+  Calculator, Focus timer, Study), and syncing to an account.
 
 **Study** (in Diamond) turns studying into a trip. Pick a subject and topic, or
 drop in a worksheet (a photo, screenshot, PDF or pasted text), and Claude makes
@@ -30,6 +32,15 @@ the map while you fly. When the plane lands you get a passport stamp. Homework f
 by screenshot (<kbd>Win</kbd> <kbd>Shift</kbd> <kbd>S</kbd>), since those sites
 don't let other apps sign in to them. Studying without a sheet works even with
 no AI key.
+
+**Chat** (in Diamond) lets you message friends. It's friends only, because
+it's made for kids: you add a friend by typing their exact account name, and
+they have to say yes before either of you can send anything. There's no list
+of people, no search and no group rooms. Messages are text only (links don't
+open), up to 1,000 characters, and the newest 500 between two friends are
+kept. Either friend can remove or block the other, which deletes their
+messages. New messages arrive straight away, with a number on the dock.
+Chat needs accounts, so it needs the database below.
 
 Built on [Scramjet](https://github.com/MercuryWorkshop/scramjet) (rewrites
 pages so they work inside the proxy) and
@@ -136,13 +147,17 @@ changes, members need to buy or restore again).
 ## Accounts (optional, for a parent)
 
 Minimalist can have accounts (a name and a password, no email). Signing in on
-another device brings Diamond along. Passwords are stored hashed (scrypt),
-never as plain text. Accounts need somewhere to keep them:
+another device or browser brings Diamond, the Desktop's settings, notes, code
+and Study passport along, and Chat needs an account. Passwords are stored
+hashed (scrypt), never as plain text. Chat messages are stored in the same
+database as plain text, so whoever runs the database can read them. Accounts
+need somewhere to keep them:
 
 - **On Render:** add a Postgres database and set `DATABASE_URL` on the
   service. Render's free Postgres is deleted after 30 days, so use a paid one
   or another provider with a free plan (for example Neon). Without
-  `DATABASE_URL`, accounts stay switched off and the Sign in button is hidden.
+  `DATABASE_URL`, accounts and Chat stay switched off. The tables all start
+  with `minimalist_`, so the database can be shared with another app.
 - **On your own computer:** they're saved in `data/accounts.json` (or in the
   folder named by `DATA_DIR`). Don't commit that folder.
 
@@ -155,7 +170,8 @@ never as plain text. Accounts need somewhere to keep them:
 | Search | `src/search.js` (server) and the "Search results" part of `public/app.js` |
 | AI | `src/chat.js` (model, limits, instructions) and the "AI" part of `public/app.js` |
 | Diamond payments | `src/diamond.js` (Stripe, price, Diamond codes) |
-| Accounts | `src/accounts.js` (server) and `public/account.js` (sign-in form) |
+| Accounts | `src/accounts.js` (server and storage) and `public/account.js` (sign-in form) |
+| Chat | `src/friends.js` (friends, messages, limits, live updates) and `diamond/chat.js`, `diamond/chat.css` (the app) |
 | Diamond Desktop | `diamond/desktop.js` and `diamond/desktop.css` (only members can load these) |
 | Diamond wallpapers | `diamond/wallpapers.js` and `diamond/wallpapers.css` |
 | Study app | `diamond/study.js` and `diamond/study.css` (screens, cities, map), `src/study.js` (the instructions for sheets, tasks and quizzes, and for checking answers) |

@@ -307,17 +307,52 @@ html[data-clock-font="serif"] .clock-time { font-family: "Iowan Old Style", "Pal
 .moving iframe { pointer-events: none; }
 .moving, .moving * { user-select: none; }
 
-.win-resize {
+/* Resize grips along every edge and in every corner (inside the window,
+   which clips anything outside it). */
+.win-resize { position: absolute; z-index: 3; touch-action: none; }
+.win-resize.n,
+.win-resize.s { left: 14px; right: 14px; height: 6px; cursor: ns-resize; }
+.win-resize.e,
+.win-resize.w { top: 14px; bottom: 14px; width: 6px; cursor: ew-resize; }
+.win-resize.n { top: 0; }
+.win-resize.s { bottom: 0; }
+.win-resize.e { right: 0; }
+.win-resize.w { left: 0; }
+.win-resize.ne,
+.win-resize.nw,
+.win-resize.se,
+.win-resize.sw { width: 16px; height: 16px; }
+.win-resize.ne { top: 0; right: 0; cursor: nesw-resize; }
+.win-resize.sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.win-resize.nw { top: 0; left: 0; cursor: nwse-resize; }
+.win-resize.se { right: 0; bottom: 0; cursor: nwse-resize; }
+
+/* A small mark in the corner that shows windows can be resized. */
+.win-resize.se::after {
+  content: "";
   position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 20px;
-  height: 20px;
-  cursor: nwse-resize;
-  touch-action: none;
+  right: 4px;
+  bottom: 4px;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid color-mix(in srgb, var(--fg) 28%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, var(--fg) 28%, transparent);
+  border-bottom-right-radius: 3px;
+  transition: border-color 0.2s;
 }
 
+.win-resize.se:hover::after { border-color: var(--accent); }
 .win.max .win-resize { display: none; }
+
+.snap-ghost {
+  position: absolute;
+  z-index: 100000;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent);
+  pointer-events: none;
+  transition: left 0.15s var(--ease), top 0.15s var(--ease), width 0.15s var(--ease), height 0.15s var(--ease);
+}
 
 /* Taskbar: a floating dock (the default) or a full-width bar. */
 
@@ -420,6 +455,32 @@ html[data-taskbar="bar"] .task:hover::before { transform: translate(-50%, 0) sca
 }
 
 .task.active::after { width: 16px; background: var(--accent); }
+
+/* How many new things an app has (Chat's unread messages). */
+.task-badge {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--glass-strong), 0 4px 10px -2px rgb(239 68 68 / 0.6);
+  pointer-events: none;
+  animation: badge-pop 0.35s var(--ease);
+}
+
+@keyframes badge-pop {
+  from { transform: scale(0.3); opacity: 0; }
+}
+
+html[data-taskbar="bar"] .task-badge { top: 0; right: 0; }
 
 .start .app-tile { --c1: var(--accent-2); --c2: var(--accent); }
 .start[aria-expanded="true"] .app-tile { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent), 0 8px 20px -6px var(--accent); }
