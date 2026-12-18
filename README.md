@@ -12,7 +12,7 @@ The **•••** button in the bottom-left corner opens the menu:
 - **Watch**: search and watch YouTube videos without going to youtube.com.
 - **AI**: a chat with Claude, set up as a friendly schoolwork helper.
 - **Apps**: Discord, Spotify, Google Docs, Desmos and more.
-- **Diamond**: the paid version (€5.99 a month). It turns Minimalist into a
+- **Diamond**: free for now (one click on Get Diamond). It turns Minimalist into a
   whole desktop: windows you can drag, resize and stack, a taskbar and clock,
   <kbd>Ctrl</kbd> <kbd>K</kbd> to find anything, and extra apps (Notepad, Code,
   Calculator, Focus timer).
@@ -86,7 +86,9 @@ To make it cheaper, change `MODEL` in `src/chat.js` to `claude-haiku-5-5`
 Diamond is sold through [Stripe](https://stripe.com), which shows its own
 checkout page, takes the card, and sends receipts. Stripe accounts are for
 adults, and the money, Stripe's fees, taxes and refunds belong to whoever owns
-the account. Until a key is added, the Diamond page says it isn't on sale yet.
+the account. **Until a key is added, Diamond is free:** Get Diamond unlocks it
+on that device with one click, no payment. Adding a key switches on the
+€5.99 subscription (people who got it free keep it until then).
 
 1. Make an account at https://dashboard.stripe.com. Start in **test mode**:
    test keys start with `sk_test_`, and the card `4242 4242 4242 4242` (any
@@ -109,6 +111,19 @@ paid. Members can copy the code from the Desktop's Settings to unlock Diamond on
 another device. `DIAMOND_SECRET` signs the codes (Render makes one; if it
 changes, members need to buy or restore again).
 
+## Accounts (optional, for a parent)
+
+Minimalist can have accounts (a name and a password, no email). Signing in on
+another device brings Diamond along. Passwords are stored hashed (scrypt),
+never as plain text. Accounts need somewhere to keep them:
+
+- **On Render:** add a Postgres database and set `DATABASE_URL` on the
+  service. Render's free Postgres is deleted after 30 days, so use a paid one
+  or another provider with a free plan (for example Neon). Without
+  `DATABASE_URL`, accounts stay switched off and the Sign in button is hidden.
+- **On your own computer:** they're saved in `data/accounts.json` (or in the
+  folder named by `DATA_DIR`). Don't commit that folder.
+
 ## Change things
 
 | What | Where |
@@ -118,6 +133,7 @@ changes, members need to buy or restore again).
 | Search | `src/search.js` (server) and the "Search results" part of `public/app.js` |
 | AI | `src/chat.js` (model, limits, instructions) and the "AI" part of `public/app.js` |
 | Diamond payments | `src/diamond.js` (Stripe, price, Diamond codes) |
+| Accounts | `src/accounts.js` (server) and `public/account.js` (sign-in form) |
 | Diamond Desktop | `diamond/desktop.js` and `diamond/desktop.css` (only members can load these) |
 | Colors | the variables at the top of `public/style.css` |
 | Server | `src/index.js` (video search is in `src/youtube.js`) |

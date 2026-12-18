@@ -123,8 +123,9 @@
 
   // Websites cover the whole background, so there's no point animating
   // behind them. (The Desktop has no such frame.)
+  // Same when the dots are hidden (the Desktop with another wallpaper).
   function covered() {
-    return (document.getElementById("frame")?.getClientRects().length ?? 0) > 0;
+    return (document.getElementById("frame")?.getClientRects().length ?? 0) > 0 || !canvas.getClientRects().length;
   }
 
   function start() {
@@ -153,6 +154,8 @@
   addEventListener("blur", leave);
   addEventListener("resize", layout);
   dark.addEventListener("change", () => { readColors(); draw(); });
+  // The Desktop switching between light and dark.
+  addEventListener("theme-change", () => { readColors(); layout(); });
 
   readColors();
   layout();

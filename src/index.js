@@ -10,8 +10,12 @@ import { searchVideos } from "./youtube.js";
 import { searchWeb, SearchError } from "./search.js";
 import { chatReady, cleanHistory, streamChat, chatErrorMessage } from "./chat.js";
 import {
-  diamondReady, diamondPrice, readCode, startCheckout, finishCheckout, isMember, billingPage, DiamondError,
+  diamondReady, diamondPrice, readCode, startCheckout, finishCheckout, isMember, billingPage, DiamondError, FREE_CODE,
 } from "./diamond.js";
+import {
+  startAccounts, userFromSession, makeSession, signUp, logIn, changePassword, deleteAccount, setDiamond,
+  saveData, readData, publicUser, AccountError,
+} from "./accounts.js";
 
 const publicPath = fileURLToPath(new URL("../public/", import.meta.url));
 const diamondPath = fileURLToPath(new URL("../diamond/", import.meta.url));
@@ -31,7 +35,7 @@ app.set("trust proxy", 1);
 // in the address (?q=) still get the normal page.
 app.get("/", async (req, res, next) => {
   if (req.query.embed !== undefined || req.query.q !== undefined || /(?:^|;\s*)classic=1/.test(req.headers.cookie ?? "")) return next();
-  const member = await isMember(diamondCode(req)).catch(() => false);
+  const member = await diamondFor(req).catch(() => null);
   if (!member) return next();
   res.set("Cache-Control", "no-store");
   res.redirect("/desktop");
@@ -131,25 +135,65 @@ app.post("/api/chat", express.json({ limit: "200kb" }), async (req, res) => {
   res.end();
 });
 
-// Diamond: the paid Desktop. The member's Diamond code lives in a cookie.
-const DIAMOND_COOKIE = "diamond";
-const underDiamondLimit = perVisitorLimit(10, 10 * 60 * 1000);
+/* ---------- Accounts and Diamond ---------- */
 
-function diamondCode(req) {
+// Two cookies only the server can read: "session" (who's signed in) and
+// "diamond" (the Diamond code on this device).
+const DIAMOND_COOKIE = "diamond";
+const SESSION_COOKIE = "session";
+const COOKIE_LIFE = 400 * 24 * 60 * 60 * 1000;
+const underDiamondLimit = perVisitorLimit(10, 10 * 60 * 1000);
+const underLoginLimit = perVisitorLimit(10, 10 * 60 * 1000);
+const underSignupLimit = perVisitorLimit(5, 60 * 60 * 1000);
+const accountsOn = await startAccounts();
+
+function readCookie(req, name) {
   for (const part of (req.headers.cookie ?? "").split(";")) {
-    const [name, ...value] = part.trim().split("=");
-    if (name === DIAMOND_COOKIE) return decodeURIComponent(value.join("="));
+    const [key, ...value] = part.trim().split("=");
+    if (key === name) {
+      try {
+        return decodeURIComponent(value.join("="));
+      } catch {
+        return "";
+      }
+    }
   }
   return "";
 }
 
-function setDiamondCode(req, res, code) {
+function setCookie(req, res, name, value) {
   const options = { httpOnly: true, secure: req.secure, sameSite: "lax", path: "/" };
-  if (code) res.cookie(DIAMOND_COOKIE, code, { ...options, maxAge: 400 * 24 * 60 * 60 * 1000 });
-  else res.clearCookie(DIAMOND_COOKIE, options);
+  if (value) res.cookie(name, value, { ...options, maxAge: COOKIE_LIFE });
+  else res.clearCookie(name, options);
 }
 
 const siteOrigin = (req) => `${req.protocol}://${req.get("host")}`;
+
+async function signedInUser(req) {
+  try {
+    return await userFromSession(readCookie(req, SESSION_COOKIE));
+  } catch (err) {
+    console.warn("Account lookup failed:", err.message);
+    return null;
+  }
+}
+
+// The Diamond code that counts for this visitor: this device's, or else the
+// one saved on their account. Null if they don't have Diamond.
+async function diamondFor(req, user) {
+  user ??= await signedInUser(req);
+  for (const code of [readCookie(req, DIAMOND_COOKIE), user?.diamond]) {
+    if (code && (await isMember(code))) return code;
+  }
+  return null;
+}
+
+// Gives this device Diamond, and the account too if someone's signed in.
+async function grantDiamond(req, res, code) {
+  setCookie(req, res, DIAMOND_COOKIE, code);
+  const user = await signedInUser(req);
+  if (user) await setDiamond(user, code).catch((err) => console.warn("Couldn't save Diamond to the account:", err.message));
+}
 
 function diamondFailed(res, err) {
   if (!(err instanceof DiamondError)) console.warn("Diamond failed:", err.message);
@@ -157,20 +201,25 @@ function diamondFailed(res, err) {
 }
 
 app.get("/api/diamond", async (req, res) => {
-  const code = diamondCode(req);
-  let member = false;
-  try {
-    member = await isMember(code);
-  } catch {}
+  const code = await diamondFor(req).catch(() => null);
   res.set("Cache-Control", "no-store");
-  res.json({ ready: diamondReady(), price: diamondPrice(), member, code: member ? code : undefined });
+  res.json({
+    ready: diamondReady(),
+    free: !diamondReady(),
+    price: diamondPrice(),
+    member: Boolean(code),
+    // Only paid codes can unlock other devices.
+    code: readCode(code) ? code : undefined,
+  });
 });
 
 app.post("/api/diamond/checkout", async (req, res) => {
-  if (!diamondReady()) {
-    return res.status(503).json({ error: "Diamond isn't set up yet: a parent needs to add a STRIPE_SECRET_KEY on Render." });
-  }
   if (!underDiamondLimit(req.ip)) return res.status(429).json({ error: "Too many tries. Wait a few minutes." });
+  // No payments yet: Diamond is free, so this just unlocks it.
+  if (!diamondReady()) {
+    await grantDiamond(req, res, FREE_CODE);
+    return res.json({ url: "/desktop" });
+  }
   try {
     res.json({ url: await startCheckout(siteOrigin(req)) });
   } catch (err) {
@@ -182,7 +231,7 @@ app.get("/api/diamond/done", async (req, res) => {
   try {
     const code = diamondReady() ? await finishCheckout(String(req.query.session ?? "")) : null;
     if (!code) return res.redirect("/#diamond");
-    setDiamondCode(req, res, code);
+    await grantDiamond(req, res, code);
     res.redirect("/desktop");
   } catch (err) {
     console.warn("Diamond checkout check failed:", err.message);
@@ -197,7 +246,7 @@ app.post("/api/diamond/restore", express.json({ limit: "2kb" }), async (req, res
   if (!readCode(code)) return res.status(400).json({ error: "That Diamond code isn't right. Copy it again from a device that has Diamond." });
   try {
     if (!(await isMember(code))) return res.status(402).json({ error: "That Diamond subscription has ended." });
-    setDiamondCode(req, res, code);
+    await grantDiamond(req, res, code);
     res.json({ ok: true });
   } catch (err) {
     diamondFailed(res, err);
@@ -206,21 +255,22 @@ app.post("/api/diamond/restore", express.json({ limit: "2kb" }), async (req, res
 
 app.post("/api/diamond/billing", async (req, res) => {
   try {
-    res.json({ url: await billingPage(diamondCode(req), `${siteOrigin(req)}/desktop`) });
+    res.json({ url: await billingPage(await diamondFor(req), `${siteOrigin(req)}/desktop`) });
   } catch (err) {
     diamondFailed(res, err);
   }
 });
 
+// Takes Diamond off this device (the account keeps it).
 app.post("/api/diamond/signout", (req, res) => {
-  setDiamondCode(req, res, "");
+  setCookie(req, res, DIAMOND_COOKIE, "");
   res.json({ ok: true });
 });
 
 // The Desktop and its files are only for members.
 async function membersOnly(req, res, next) {
   try {
-    if (await isMember(diamondCode(req))) return next();
+    if (await diamondFor(req)) return next();
   } catch {
     return res.status(503).send("Couldn't check your Diamond right now. Reload in a moment.");
   }
@@ -233,6 +283,130 @@ app.get("/desktop", membersOnly, (req, res) => {
   res.sendFile(join(diamondPath, "desktop.html"));
 });
 app.use("/diamond/", membersOnly, express.static(diamondPath, { index: false }));
+
+/* Accounts */
+
+function accountFailed(res, err) {
+  if (err instanceof AccountError) return res.status(err.status).json({ error: err.message });
+  console.warn("Account error:", err.message);
+  res.status(500).json({ error: "Something went wrong. Try again in a moment." });
+}
+
+function accountsOff(res) {
+  if (accountsOn) return false;
+  res.status(503).json({ error: "Accounts aren't switched on yet: a parent needs to add a database (DATABASE_URL) on Render." });
+  return true;
+}
+
+async function needUser(req, res) {
+  if (accountsOff(res)) return null;
+  const user = await signedInUser(req);
+  if (!user) res.status(401).json({ error: "You're signed out. Sign in again." });
+  return user;
+}
+
+async function describe(req, user) {
+  return publicUser(user, Boolean(await diamondFor(req, user).catch(() => null)));
+}
+
+// Signing in: Diamond on this device joins the account, and Diamond on the
+// account works on this device.
+async function startSession(req, res, user) {
+  setCookie(req, res, SESSION_COOKIE, makeSession(user));
+  const code = readCookie(req, DIAMOND_COOKIE);
+  if (code && !user.diamond && (await isMember(code).catch(() => false))) {
+    await setDiamond(user, code);
+    user.diamond = code;
+  }
+}
+
+// Signing out on a shared computer also takes the account's Diamond off it.
+function endSession(req, res, user) {
+  setCookie(req, res, SESSION_COOKIE, "");
+  if (user?.diamond && readCookie(req, DIAMOND_COOKIE) === user.diamond) setCookie(req, res, DIAMOND_COOKIE, "");
+}
+
+const smallJson = express.json({ limit: "4kb" });
+
+app.get("/api/account", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const user = await signedInUser(req);
+  res.json({ ready: accountsOn, user: user ? await describe(req, user) : null });
+});
+
+app.post("/api/account/signup", smallJson, async (req, res) => {
+  if (accountsOff(res)) return;
+  if (!underSignupLimit(req.ip)) return res.status(429).json({ error: "Too many new accounts from here. Try again later." });
+  try {
+    const user = await signUp(req.body?.name, req.body?.password);
+    await startSession(req, res, user);
+    res.json({ user: await describe(req, user) });
+  } catch (err) {
+    accountFailed(res, err);
+  }
+});
+
+app.post("/api/account/login", smallJson, async (req, res) => {
+  if (accountsOff(res)) return;
+  if (!underLoginLimit(req.ip)) return res.status(429).json({ error: "Too many tries. Wait a few minutes." });
+  try {
+    const user = await logIn(req.body?.name, req.body?.password);
+    await startSession(req, res, user);
+    res.json({ user: await describe(req, user) });
+  } catch (err) {
+    accountFailed(res, err);
+  }
+});
+
+app.post("/api/account/logout", async (req, res) => {
+  endSession(req, res, await signedInUser(req));
+  res.json({ ok: true });
+});
+
+app.post("/api/account/password", smallJson, async (req, res) => {
+  const user = await needUser(req, res);
+  if (!user) return;
+  if (!underLoginLimit(req.ip)) return res.status(429).json({ error: "Too many tries. Wait a few minutes." });
+  try {
+    const updated = await changePassword(user, req.body?.current, req.body?.password);
+    setCookie(req, res, SESSION_COOKIE, makeSession(updated));
+    res.json({ ok: true });
+  } catch (err) {
+    accountFailed(res, err);
+  }
+});
+
+app.post("/api/account/delete", smallJson, async (req, res) => {
+  const user = await needUser(req, res);
+  if (!user) return;
+  if (!underLoginLimit(req.ip)) return res.status(429).json({ error: "Too many tries. Wait a few minutes." });
+  try {
+    await deleteAccount(user, req.body?.password);
+    endSession(req, res, user);
+    res.json({ ok: true });
+  } catch (err) {
+    accountFailed(res, err);
+  }
+});
+
+// The Desktop's settings, notes and code, kept on the account.
+app.get("/api/account/data", async (req, res) => {
+  const user = await needUser(req, res);
+  if (!user) return;
+  res.set("Cache-Control", "no-store");
+  res.json(readData(user));
+});
+
+app.put("/api/account/data", express.json({ limit: "300kb" }), async (req, res) => {
+  const user = await needUser(req, res);
+  if (!user) return;
+  try {
+    await saveData(user, req.body?.data, req.body?.at);
+    res.json({ ok: true });
+  } catch (err) {
+    accountFailed(res, err);
+  }
+});
 
 // Watch: video search, and thumbnails served from here so they load even
 // where YouTube's image server is blocked.

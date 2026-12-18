@@ -18,8 +18,10 @@
   color-scheme: light;
 }
 
+/* Dark colors follow the device, unless a page picks a theme with
+   data-theme="light" or "dark" on <html> (the Diamond Desktop does). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0c0a09;
     --fg: #f5f5f4;
     --muted: #a8a29e;
@@ -33,6 +35,21 @@
     --cursor-text: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32' fill='none' stroke-linecap='round'%3E%3Cpath d='M12 6h8M16 6v20M12 26h8' stroke='%230c0a09' stroke-width='4'/%3E%3Cpath d='M12 6h8M16 6v20M12 26h8' stroke='%23f5f5f4' stroke-width='1.8'/%3E%3C/svg%3E") 16 16, text;
     color-scheme: dark;
   }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0c0a09;
+  --fg: #f5f5f4;
+  --muted: #a8a29e;
+  --faint: #57534e;
+  --line: #292524;
+  --field: #161413;
+  --hover: #1f1c1a;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.35);
+  --cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M4 3v21l6-5.8 9-.4z' fill='%23f5f5f4' stroke='%230c0a09' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") 4 3, default;
+  --cursor-click: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M4 3v21l6-5.8 9-.4z' fill='%23f5f5f4' stroke='%230c0a09' stroke-width='2' stroke-linejoin='round'/%3E%3Ccircle cx='24' cy='26' r='3' fill='%23f5f5f4' stroke='%230c0a09' stroke-width='1.6'/%3E%3C/svg%3E") 4 3, pointer;
+  --cursor-text: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32' fill='none' stroke-linecap='round'%3E%3Cpath d='M12 6h8M16 6v20M12 26h8' stroke='%230c0a09' stroke-width='4'/%3E%3Cpath d='M12 6h8M16 6v20M12 26h8' stroke='%23f5f5f4' stroke-width='1.8'/%3E%3C/svg%3E") 16 16, text;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -999,27 +1016,57 @@ kbd {
 
 /* Diamond */
 
-.diamond { max-width: 760px; }
+.diamond { max-width: 880px; }
+.diamond .page-head { align-items: center; margin-bottom: 14px; }
 
-/* A tiny picture of the Desktop, drawn with boxes. */
+.diamond-title {
+  background: linear-gradient(100deg, var(--fg) 30%, #ff6a3d 55%, #a855f7 75%, #3b82f6);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.diamond-title .dot { color: #a855f7; }
+
+.diamond-lead {
+  margin: 0 0 28px;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+/* A little picture of the Desktop, with the Ember wallpaper. */
 .diamond-show {
   position: relative;
-  height: 260px;
-  margin-bottom: 36px;
+  height: 300px;
+  margin-bottom: 44px;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 20px;
+  border-radius: 22px;
   background:
-    radial-gradient(circle, var(--faint) 0.8px, transparent 1.2px) 0 0 / 18px 18px,
-    var(--bg);
-  box-shadow: var(--shadow);
+    radial-gradient(ellipse 60% 70% at 35% 30%, rgb(190 18 46 / 0.75), transparent 70%),
+    radial-gradient(ellipse 50% 60% at 80% 80%, rgb(124 10 30 / 0.7), transparent 70%),
+    #0a0406;
+  box-shadow: 0 30px 70px -30px rgb(190 18 46 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.06) inset;
+  isolation: isolate;
+}
+
+.mock-moon {
+  position: absolute;
+  top: 34px;
+  right: 16%;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 34%, #ffd9b0, #ff8a4c 45%, #e2452b 72%, #8f1a1a);
+  box-shadow: 0 0 60px 14px rgb(255 90 50 / 0.45);
 }
 
 .mock-clock {
   position: absolute;
-  top: 22px;
+  top: 26px;
   left: 50%;
-  font-size: 40px;
+  color: #fff;
+  font-size: 44px;
   font-weight: 200;
   letter-spacing: -0.05em;
   transform: translateX(-50%);
@@ -1030,67 +1077,78 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 30px 14px 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--bg);
-  box-shadow: 0 12px 32px -10px rgb(0 0 0 / 0.25);
+  padding: 32px 14px 14px;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 12px;
+  background: rgb(20 16 18 / 0.62);
+  box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.7);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   animation: mock-float 6s ease-in-out infinite;
 }
 
 .mock-win i {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 20px;
-  border-bottom: 1px solid var(--line);
+  top: 9px;
+  left: 10px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 13px 0 #febc2e, 26px 0 #28c840;
 }
 
 .mock-win b {
   display: block;
   height: 7px;
   border-radius: 4px;
-  background: var(--hover);
+  background: rgb(255 255 255 / 0.14);
 }
 
 .mock-win b:nth-of-type(2) { width: 70%; }
 .mock-win b:nth-of-type(3) { width: 45%; }
 
-.mock-a { left: 8%; top: 92px; width: 40%; height: 120px; }
-.mock-b { left: 38%; top: 70px; width: 34%; height: 104px; animation-delay: -2s; }
-.mock-c { right: 7%; top: 112px; width: 22%; height: 84px; animation-delay: -4s; }
+.mock-a { left: 7%; top: 104px; width: 40%; height: 128px; }
+.mock-b { left: 38%; top: 82px; width: 32%; height: 110px; animation-delay: -2s; }
+.mock-c { right: 6%; top: 150px; width: 22%; height: 84px; animation-delay: -4s; }
 
 .mock-bar {
   position: absolute;
-  bottom: 12px;
+  bottom: 14px;
   left: 50%;
   display: flex;
   gap: 8px;
-  padding: 7px 10px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--bg);
+  padding: 8px 12px;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 14px;
+  background: rgb(20 16 18 / 0.6);
   transform: translateX(-50%);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 
 .mock-bar u {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   border-radius: 5px;
-  background: var(--line);
+  background: linear-gradient(135deg, #3b82f6, #38bdf8);
 }
 
-.mock-bar u:first-child { background: var(--fg); }
+.mock-bar u:nth-child(2) { background: linear-gradient(135deg, #16a34a, #4ade80); }
+.mock-bar u:nth-child(3) { background: linear-gradient(135deg, #dc2626, #fb7185); }
+.mock-bar u:nth-child(4) { background: linear-gradient(135deg, #7c3aed, #c084fc); }
+.mock-bar u:nth-child(5) { background: linear-gradient(135deg, #d97706, #fbbf24); }
+.mock-bar u:nth-child(6) { background: linear-gradient(135deg, #18181b, #3f3f46); }
+.mock-bar u:nth-child(7) { background: linear-gradient(135deg, #ea580c, #fb923c); }
 
 @keyframes mock-float {
-  50% { transform: translateY(-5px); }
+  50% { transform: translateY(-6px); }
 }
 
 .diamond-perks {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 24px 32px;
+  gap: 14px;
   margin: 0 0 40px;
   padding: 0;
   list-style: none;
@@ -1099,22 +1157,72 @@ kbd {
 .diamond-perks li {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--field);
+  transition: transform 0.3s var(--ease), border-color 0.3s, box-shadow 0.3s;
+}
+
+.diamond-perks li:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--tint) 45%, var(--line));
+  box-shadow: 0 18px 40px -22px var(--tint);
+}
+
+.perk-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin-bottom: 6px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, var(--tint), color-mix(in srgb, var(--tint) 55%, #fff));
+  color: #fff;
+  box-shadow: 0 8px 18px -8px var(--tint);
+  transition: transform 0.35s var(--ease);
+}
+
+.diamond-perks li:hover .perk-icon { transform: scale(1.08) rotate(-4deg); }
+
+.perk-icon svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .diamond-perks strong { font-size: 15px; font-weight: 600; }
-.diamond-perks span { color: var(--muted); font-size: 14px; line-height: 1.5; }
+.diamond-perks li > span:last-child { color: var(--muted); font-size: 14px; line-height: 1.5; }
 
 .diamond-buy {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 14px;
-  padding: 32px 24px;
+  padding: 36px 24px;
+  overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 20px;
-  background: var(--field);
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse 70% 120% at 50% -20%, rgb(168 85 247 / 0.16), transparent 70%),
+    var(--field);
   text-align: center;
+}
+
+.diamond-badge {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff6a3d, #a855f7);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
 
 .diamond-price {
@@ -1125,25 +1233,49 @@ kbd {
 
 .diamond-price span {
   color: var(--fg);
-  font-size: 40px;
+  font-size: 44px;
   font-weight: 300;
   letter-spacing: -0.04em;
 }
 
+.diamond-price small { font-size: 15px; }
+
+/* The big button: a gradient that slides on hover, with a light sweep. */
 .diamond-button {
-  min-width: 200px;
-  padding: 13px 28px;
+  position: relative;
+  min-width: 220px;
+  padding: 14px 30px;
+  overflow: hidden;
   border: 0;
   border-radius: 999px;
-  background: var(--fg);
-  color: var(--bg);
+  background: linear-gradient(100deg, #ff6a3d, #d946ef 45%, #6366f1 90%) 0 0 / 200% 100%;
+  color: #fff;
   font-size: 15px;
+  font-weight: 600;
   text-decoration: none;
-  transition: transform 0.2s var(--ease), opacity 0.2s;
+  box-shadow: 0 12px 30px -12px rgb(217 70 239 / 0.7);
+  transition: transform 0.3s var(--ease), box-shadow 0.3s, background-position 0.6s var(--ease);
 }
 
-.diamond-button:hover { transform: translateY(-1px); }
-.diamond-button:disabled { opacity: 0.35; transform: none; cursor: var(--cursor); }
+.diamond-button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.35) 50%, transparent 70%) -150% 0 / 200% 100% no-repeat;
+  transition: background-position 0.8s var(--ease);
+}
+
+.diamond-button:hover,
+.diamond-button:focus-visible {
+  background-position: 100% 0;
+  box-shadow: 0 18px 40px -12px rgb(217 70 239 / 0.85);
+  transform: translateY(-2px);
+  outline: none;
+}
+
+.diamond-button:hover::after { background-position: 150% 0; }
+.diamond-button:active { transform: scale(0.97); }
+.diamond-button:disabled { opacity: 0.5; transform: none; cursor: var(--cursor); }
 
 .diamond-note {
   margin: 0;
@@ -1176,6 +1308,252 @@ kbd {
 }
 
 .diamond-restore input:focus { border-color: var(--muted); }
+
+/* The account button: a pill with a round initial. */
+.account-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px 5px 5px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--field);
+  color: var(--fg);
+  font-size: 14px;
+  transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s var(--ease);
+}
+
+.account-pill:hover,
+.account-pill:focus-visible {
+  border-color: var(--faint);
+  box-shadow: var(--shadow);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.account-avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--hover);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.account-avatar:empty::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  background: var(--muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='8' r='4.5'/%3E%3Cpath d='M3.5 22a8.5 8.5 0 0 1 17 0z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='8' r='4.5'/%3E%3Cpath d='M3.5 22a8.5 8.5 0 0 1 17 0z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.account-pill.signed-in .account-avatar { background: linear-gradient(135deg, #a855f7, #3b82f6); }
+
+/* The account pop-up and form (public/account.js). */
+.acct-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 200000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(12 10 9 / 0.45);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: acct-fade 0.18s ease;
+}
+
+.acct-modal.closing { animation: acct-fade 0.18s ease reverse forwards; }
+
+@keyframes acct-fade {
+  from { opacity: 0; }
+}
+
+.acct-card {
+  position: relative;
+  width: min(400px, 100%);
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--bg);
+  box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.5);
+  text-align: center;
+  animation: acct-pop 0.3s var(--ease);
+}
+
+@keyframes acct-pop {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+}
+
+.acct-card h2 { margin: 12px 0 6px; font-size: 21px; font-weight: 600; letter-spacing: -0.02em; }
+.acct-lead { margin: 0 0 20px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+
+.acct-badge {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  margin: 0 auto;
+  border-radius: 17px;
+  background: linear-gradient(135deg, #a855f7, #3b82f6);
+  color: #fff;
+  box-shadow: 0 12px 28px -10px rgb(99 102 241 / 0.8);
+}
+
+.acct-badge svg,
+.acct-close svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.acct-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  transition: background 0.2s, color 0.2s, transform 0.3s var(--ease);
+}
+
+.acct-close svg { width: 18px; height: 18px; }
+.acct-close:hover { background: var(--hover); color: var(--fg); transform: rotate(90deg); }
+
+.acct-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: left;
+}
+
+.acct-tabs {
+  display: flex;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--hover);
+}
+
+.acct-tabs button {
+  flex: 1;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background 0.25s var(--ease), color 0.2s, box-shadow 0.25s;
+}
+
+.acct-tabs button:hover { color: var(--fg); }
+
+.acct-tabs button[aria-selected="true"] {
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: var(--shadow);
+}
+
+.acct-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.acct-field input {
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--field);
+  color: var(--fg);
+  font-size: 15px;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.acct-field input::placeholder { color: var(--faint); }
+
+.acct-field input:focus {
+  border-color: #8b5cf6;
+  box-shadow: 0 0 0 4px rgb(139 92 246 / 0.18);
+}
+
+.acct-hint,
+.acct-error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.acct-hint { color: var(--faint); }
+.acct-error { color: #ef4444; }
+
+.acct-submit {
+  height: 46px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(100deg, #8b5cf6, #3b82f6);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: 0 10px 24px -12px rgb(99 102 241 / 0.9);
+  transition: transform 0.25s var(--ease), box-shadow 0.25s, filter 0.2s;
+}
+
+.acct-submit:hover { transform: translateY(-1px); box-shadow: 0 16px 30px -12px rgb(99 102 241 / 0.9); filter: brightness(1.06); }
+.acct-submit:active { transform: scale(0.98); }
+.acct-form.busy .acct-submit { opacity: 0.6; }
+
+/* Nicer hovers everywhere: things lift a little and settle smoothly. */
+.tile:hover {
+  transform: translateY(-3px);
+  border-color: var(--faint);
+  box-shadow: 0 14px 30px -16px rgb(0 0 0 / 0.35);
+}
+
+.tile-art { transition: transform 0.35s var(--ease); }
+.tile:hover .tile-art { transform: scale(1.1) rotate(-3deg); }
+.tile:active { transform: translateY(-1px) scale(0.98); }
+
+.chip { transition: background 0.2s, color 0.2s, border-color 0.2s, transform 0.2s var(--ease); }
+.chip:hover { color: var(--fg); border-color: var(--faint); background: var(--hover); transform: translateY(-1px); }
+.chip:active { transform: scale(0.96); }
+
+.icon { transition: background 0.2s, color 0.2s, transform 0.2s var(--ease); }
+.icon:hover { transform: translateY(-1px); }
+.icon:active { transform: scale(0.92); }
+
+.links button { transition: background 0.2s, color 0.2s, transform 0.2s var(--ease); }
+.links button:hover { transform: translateY(-1px); }
+
+.dock-panel a { position: relative; }
+.dock-panel a svg { transition: transform 0.3s var(--ease); }
+.dock-panel a:hover svg { transform: scale(1.12); }
+.dock-panel a[data-view="diamond"] svg { color: #a855f7; }
+
+.dock-button:hover { box-shadow: 0 10px 26px -10px rgb(0 0 0 / 0.4); }
+
+.video-thumb { transition: box-shadow 0.3s, transform 0.3s var(--ease); }
+.video:hover .video-thumb { transform: translateY(-2px); box-shadow: 0 14px 30px -14px rgb(0 0 0 / 0.5); }
 
 /* Inside a Diamond Desktop window, the Desktop has the menu and background. */
 html[data-embed] #dock,

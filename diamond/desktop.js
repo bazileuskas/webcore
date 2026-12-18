@@ -835,8 +835,14 @@ function buildSettings(body) {
 
   const codeField = el("input", { class: "set-code", readonly: true, "aria-label": "Your Diamond code" });
   codeField.value = "Loading…";
-  fetch("/api/diamond").then((res) => res.json()).then((data) => {
+  // While Diamond is free there's no code or subscription to show.
+  const paidOnly = [];
+  fetch("/api/diamond", { cache: "no-store" }).then((res) => res.json()).then((data) => {
     codeField.value = data.code ?? "Not available";
+    if (data.free) {
+      for (const part of paidOnly) part.hidden = true;
+      freeNote.hidden = false;
+    }
   }).catch(() => {
     codeField.value = "Couldn't load it. Reopen Settings to try again.";
   });
@@ -877,6 +883,12 @@ function buildSettings(body) {
     }
   };
 
+  const freeNote = el("p", { class: "set-note", hidden: true }, "Diamond is free for now. On another device, just open Minimalist, go to Diamond and press Get Diamond.");
+  const codeNote = el("p", { class: "set-note" }, "Your Diamond code unlocks Diamond on your other devices: open Minimalist there, go to Diamond, and paste it in. Keep it to yourself.");
+  const codeRow = el("div", { class: "set-code-row" }, codeField, el("button", { type: "button", class: "chip", onclick: copy }, "Copy"));
+  const manageButton = el("button", { type: "button", class: "chip", onclick: manage }, "Manage subscription");
+  paidOnly.push(codeNote, codeRow, manageButton);
+
   body.append(el("div", { class: "settings" },
     el("h3", {}, "Desktop"),
     row("Wallpaper", choice("wallpaper", [["dots", "Dots"], ["plain", "Plain"]])),
@@ -884,10 +896,11 @@ function buildSettings(body) {
     row("Clock", choice("clock24", [[false, "12-hour"], [true, "24-hour"]])),
     row("Find anything", el("span", { class: "set-note" }, el("kbd", {}, MAC ? "⌘" : "Ctrl"), " ", el("kbd", {}, "K"))),
     el("h3", {}, "Diamond"),
-    el("p", { class: "set-note" }, "Your Diamond code unlocks Diamond on your other devices: open Minimalist there, go to Diamond, and paste it in. Keep it to yourself."),
-    el("div", { class: "set-code-row" }, codeField, el("button", { type: "button", class: "chip", onclick: copy }, "Copy")),
+    freeNote,
+    codeNote,
+    codeRow,
     el("div", { class: "set-actions" },
-      el("button", { type: "button", class: "chip", onclick: manage }, "Manage subscription"),
+      manageButton,
       el("button", { type: "button", class: "chip", onclick: classic }, "Classic Minimalist"),
       el("button", { type: "button", class: "chip", onclick: signOut }, "Sign out of Diamond"))));
 }

@@ -120,10 +120,15 @@ export async function finishCheckout(sessionId) {
 
 const checks = new Map();
 
+// Until payments are set up, Diamond is free: "Get Diamond" hands out this
+// code instead of a paid one. It stops working once a Stripe key is added.
+export const FREE_CODE = "free";
+
 // Whether the subscription behind a Diamond code is still paid. Asks Stripe
 // at most every 10 minutes per member; if Stripe can't be reached, the last
 // answer stands.
 export async function isMember(code) {
+  if (code === FREE_CODE) return !diamondReady();
   const member = readCode(code);
   if (!member) return false;
   const known = checks.get(member.subscription);

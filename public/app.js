@@ -1,5 +1,5 @@
 "use strict";
-/*global $scramjetLoadController, BareMux, GAMES, APPS*/
+/*global $scramjetLoadController, BareMux, GAMES, APPS, MinimalistAccount*/
 
 const TRANSPORT = "/transport.mjs";
 const WISP_URL = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/wisp/`;
@@ -814,23 +814,53 @@ async function postJson(path, body) {
 }
 
 async function loadDiamond() {
+  showAccount();
   try {
-    const res = await fetch("/api/diamond");
-    const data = await res.json();
-    $("diamond-price").textContent = data.price;
+    const data = await (await fetch("/api/diamond", { cache: "no-store" })).json();
     $("diamond-buy").hidden = data.member;
     $("diamond-member").hidden = !data.member;
-    $("diamond-restore").hidden = data.member;
-    diamondGet.disabled = !data.ready;
-    if (!data.ready) diamondNote.textContent = "Diamond isn't on sale yet: a parent needs to set up payments (a Stripe key on Render).";
+    $("diamond-billing").hidden = !data.code;
+    $("diamond-restore").hidden = data.member || data.free;
+    $("diamond-badge").hidden = !data.free;
+    // Diamond is free until payments are set up.
+    $("diamond-price").textContent = data.free ? "Free" : data.price;
+    $("diamond-per").textContent = data.free ? "for now" : "a month";
+    diamondNote.textContent = data.free ? "No payment needed while Diamond is new." : "Cancel any time. Payment is handled by Stripe.";
+    diamondGet.disabled = false;
   } catch {
     diamondNote.textContent = "Couldn't check Diamond right now. Try again in a moment.";
   }
 }
 
+// The account button at the top of the Diamond page.
+const accountPill = $("diamond-account");
+
+async function showAccount() {
+  const { ready, user } = await MinimalistAccount.get();
+  accountPill.hidden = !ready;
+  accountPill.classList.toggle("signed-in", Boolean(user));
+  $("diamond-account-name").textContent = user ? user.name : "Sign in";
+  $("diamond-avatar").textContent = user ? user.name[0].toUpperCase() : "";
+}
+
+accountPill.addEventListener("click", async () => {
+  const { user } = await MinimalistAccount.get();
+  if (!user) {
+    MinimalistAccount.openModal({ onDone: () => loadDiamond() });
+    return;
+  }
+  if (!confirm(`Sign out of ${user.name}?`)) return;
+  try {
+    await MinimalistAccount.logOut();
+  } catch (err) {
+    showMessage(err.message);
+  }
+  loadDiamond();
+});
+
 diamondGet.addEventListener("click", async () => {
   diamondGet.disabled = true;
-  diamondNote.textContent = "Opening checkout…";
+  diamondNote.textContent = "Opening…";
   try {
     // Stripe's checkout page can't run inside a Desktop window.
     const { url } = await postJson("/api/diamond/checkout");

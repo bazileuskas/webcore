@@ -9,7 +9,14 @@
   <link rel="stylesheet" href="/style.css">
   <script>
     // Inside a Diamond Desktop window: no menu and no background of its own.
-    if (window.parent !== window && new URLSearchParams(location.search).has("embed")) document.documentElement.dataset.embed = "";
+    if (window.parent !== window && new URLSearchParams(location.search).has("embed")) {
+      document.documentElement.dataset.embed = "";
+      // Same light or dark as the Desktop around it.
+      try {
+        const theme = parent.document.documentElement.dataset.theme;
+        if (theme) document.documentElement.dataset.theme = theme;
+      } catch {}
+    }
   </script>
 </head>
 <body>
@@ -179,39 +186,46 @@
   <section id="view-diamond" class="view page" hidden>
     <div class="page-inner diamond">
       <header class="page-head">
-        <h1 class="page-title">diamond<span class="dot">.</span></h1>
-        <p class="page-sub">Minimalist, as a whole desktop</p>
+        <h1 class="page-title diamond-title">diamond<span class="dot">.</span></h1>
+        <button id="diamond-account" class="account-pill" type="button" hidden>
+          <span class="account-avatar" id="diamond-avatar" aria-hidden="true"></span>
+          <span id="diamond-account-name">Sign in</span>
+        </button>
       </header>
+      <p class="diamond-lead">Minimalist, as a whole desktop: windows side by side, a big clock, and apps of your own.</p>
 
       <div class="diamond-show" aria-hidden="true">
+        <div class="mock-moon"></div>
         <div class="mock-clock">9:41</div>
         <div class="mock-win mock-a"><i></i><b></b><b></b><b></b></div>
         <div class="mock-win mock-b"><i></i><b></b><b></b></div>
         <div class="mock-win mock-c"><i></i><b></b></div>
-        <div class="mock-bar"><u></u><u></u><u></u><u></u><u></u><u></u></div>
+        <div class="mock-bar"><u></u><u></u><u></u><u></u><u></u><u></u><u></u></div>
       </div>
 
       <ul class="diamond-perks">
-        <li><strong>A desktop</strong><span>Windows you can drag, resize and stack, with a taskbar and a big clock.</span></li>
-        <li><strong>Side by side</strong><span>A game, a video and the AI open at once, each in its own window.</span></li>
-        <li><strong>Find anything</strong><span>Press <kbd>Ctrl</kbd> <kbd>K</kbd> to open any app, game or website in a keystroke.</span></li>
-        <li><strong>New apps</strong><span>Notepad, Code (with a live preview), Calculator and a Focus timer.</span></li>
+        <li style="--tint: #3b82f6"><span class="perk-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2.5"/><path d="M8 20h8"/><path d="M12 17v3"/></svg></span><strong>A real desktop</strong><span>Windows you can drag, resize and stack, with a taskbar and a big clock.</span></li>
+        <li style="--tint: #a855f7"><span class="perk-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="8" height="14" rx="2"/><rect x="13" y="5" width="8" height="14" rx="2"/></svg></span><strong>Side by side</strong><span>A game, a video and the AI open at once, each in its own window.</span></li>
+        <li style="--tint: #f59e0b"><span class="perk-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span><strong>Find anything</strong><span>Press <kbd>Ctrl</kbd> <kbd>K</kbd> to open any app, game or website in a keystroke.</span></li>
+        <li style="--tint: #10b981"><span class="perk-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 8 4.5 12l4 4"/><path d="M15.5 8l4 4-4 4"/></svg></span><strong>New apps</strong><span>Notepad, Code with a live preview, Calculator and a Focus timer.</span></li>
       </ul>
 
       <div class="diamond-buy" id="diamond-buy">
-        <p class="diamond-price"><span id="diamond-price">€5.99</span> a month</p>
+        <span class="diamond-badge" id="diamond-badge" hidden>Free for now</span>
+        <p class="diamond-price"><span id="diamond-price">Free</span> <small id="diamond-per">for now</small></p>
         <button id="diamond-get" class="diamond-button" type="button">Get Diamond</button>
-        <p id="diamond-note" class="diamond-note">Cancel any time. Payment is handled by Stripe.</p>
+        <p id="diamond-note" class="diamond-note">No payment needed while Diamond is new.</p>
       </div>
 
       <div class="diamond-buy" id="diamond-member" hidden>
-        <p class="diamond-price">You have Diamond</p>
+        <span class="diamond-badge">Diamond</span>
+        <p class="diamond-price"><span>You have it</span></p>
         <a class="diamond-button" href="/desktop">Open the Desktop</a>
-        <button id="diamond-billing" class="chip" type="button">Manage subscription</button>
+        <button id="diamond-billing" class="chip" type="button" hidden>Manage subscription</button>
       </div>
 
-      <form id="diamond-restore" class="diamond-restore" autocomplete="off">
-        <label for="diamond-code">Already have Diamond on another device? Paste your Diamond code (it's in the Desktop's Settings).</label>
+      <form id="diamond-restore" class="diamond-restore" autocomplete="off" hidden>
+        <label for="diamond-code">Bought Diamond without an account? Paste your Diamond code (it's in the Desktop's Settings).</label>
         <div class="diamond-restore-row">
           <input id="diamond-code" type="text" placeholder="md1.…" spellcheck="false" autocapitalize="off">
           <button class="chip" type="submit">Unlock</button>
@@ -259,6 +273,7 @@
 
   <script src="/scram/scramjet.all.js"></script>
   <script src="/baremux/index.js"></script>
+  <script src="/account.js"></script>
   <script src="/catalog.js"></script>
   <script src="/background.js"></script>
   <script src="/app.js"></script>
