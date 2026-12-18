@@ -1,9 +1,9 @@
 "use strict";
-/*global GAMES, APPS, Wallpapers, MinimalistAccount, StudyApp, ChatApp*/
+/*global GAMES, APPS, Wallpapers, MinimalistAccount, StudyApp, ChatApp, BananaPad*/
 
 // The Minimalist Desktop (Diamond): wallpapers, windows you can drag, resize
 // and stack, a dock, a Start menu (Ctrl K), a first-time setup, and syncing
-// to a Minimalist account, and Chat with friends. Browse, Games, Watch, AI and Apps are the normal
+// to a Minimalist account, Chat with friends, and Bananapad for pictures. Browse, Games, Watch, AI and Apps are the normal
 // Minimalist pages, loaded in windows with ?embed=1; the other apps are
 // built here.
 
@@ -69,6 +69,7 @@ const ICONS = {
   calc: svg('<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M8.5 7.5h7"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>'),
   study: svg('<path d="M12 6.5c-2-1.6-4.9-2-8-1.5v13c3.1-.5 6 0 8 1.5 2-1.5 4.9-2 8-1.5V5c-3.1-.5-6-.1-8 1.5z"/><path d="M12 6.5v13"/>'),
   chat: svg('<path d="M5.5 4.5h13a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H12l-4.5 3.5v-3.5h-2a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"/><path d="M8.5 9h7"/><path d="M8.5 12.5h4"/>'),
+  bananapad: svg('<path d="M4.5 16.5c5 3 12.5 1 15-7 .4-1.3.5-2.6.4-3.8"/><path d="M4.5 16.5c4 .2 9.5-2.5 11.5-8.5.3-1 .5-2 .5-2.8"/><path d="M19.9 5.7l.7-2.2"/><path d="M4.5 16.5l-1.2 1.6"/>'),
   focus: svg('<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V10"/><path d="M9.5 2.5h5"/><path d="M18.5 6.5l1.2-1.2"/>'),
   settings: svg('<path d="M4 7h9"/><path d="M17 7h3"/><path d="M4 17h3"/><path d="M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
   search: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
@@ -89,13 +90,19 @@ const APP_LIST = [
   { id: "study", name: "Study", size: [1120, 720], full: true, build: (body, win) => StudyApp.build(body, win), colors: ["#38bdf8", "#4f46e5"] },
   { id: "chat", name: "Chat", size: [880, 600], build: (body, win) => ChatApp.build(body, win), colors: ["#34d399", "#0e7490"] },
   { id: "notes", name: "Notepad", size: [720, 500], build: buildNotes, colors: ["#fde68a", "#f59e0b"] },
+  {
+    id: "bananapad", name: "Bananapad", size: [1000, 660],
+    build: (body, win) => BananaPad.build(body, win),
+    reuse: (win, options) => BananaPad.reuse(win, options),
+    colors: ["#fde047", "#65a30d"],
+  },
   { id: "code", name: "Code", size: [1020, 620], build: buildCode, colors: ["#64748b", "#0f172a"] },
   { id: "calc", name: "Calculator", size: [300, 450], fixed: true, build: buildCalc, colors: ["#fdba74", "#c2410c"] },
   { id: "focus", name: "Focus", size: [340, 440], fixed: true, build: buildFocus, colors: ["#5eead4", "#0d9488"] },
   { id: "settings", name: "Settings", size: [720, 580], build: buildSettings, colors: ["#d4d4d8", "#52525b"] },
 ];
 const APP = Object.fromEntries(APP_LIST.map((app) => [app.id, app]));
-const PINNED = ["browse", "games", "watch", "ai", "chat", "study", "notes", "code"];
+const PINNED = ["browse", "games", "watch", "ai", "chat", "study", "notes", "bananapad", "code"];
 
 // A colored app icon. Other icons (Settings' pages, tips) borrow the look.
 function tile(id, colors = APP[id]?.colors) {
@@ -240,6 +247,8 @@ function openApp(id, options = {}) {
     const open = windows.find((win) => win.app === app);
     if (open) {
       if (id === "settings" && options.page) rebuild(open);
+      // An app that's already open can take new options (Bananapad: a picture idea).
+      if (app.reuse && Object.keys(options).length) app.reuse(open, options);
       showWindow(open);
       return open;
     }
@@ -253,7 +262,7 @@ function openApp(id, options = {}) {
 }
 
 function createWindow(app, options) {
-  const win = { app, el: null, body: null, frame: null, rect: null, max: false, min: false, cleanup: [] };
+  const win = { app, options, el: null, body: null, frame: null, rect: null, max: false, min: false, cleanup: [] };
   const title = el("span", { class: "win-title" }, app.name);
   const light = (kind, label, paths, action) =>
     el("button", { type: "button", class: kind, title: label, "aria-label": label, html: svg(paths), onclick: action });
@@ -1693,6 +1702,16 @@ function sparkle() {
 document.cookie = "classic=; path=/; max-age=0; samesite=lax";
 applySettings();
 StudyApp.start({ el, svg, store, showMessage, chime, openApp });
+BananaPad.start({
+  el, svg, tile, showMessage,
+  // A Bananapad picture becomes "Your picture" in Settings → Wallpaper.
+  setWallpaper: async (blob) => {
+    await Wallpapers.savePhoto(blob);
+    settings.wallpaper = "photo";
+    shownWallpaper = null;
+    saveSettings();
+  },
+});
 ChatApp.start({
   el, svg, tile, showMessage, openApp, setBadge,
   signedIn: afterSignIn,

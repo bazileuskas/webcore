@@ -1,5 +1,5 @@
 "use strict";
-/*global STUDY_MAP*/
+/*global STUDY_MAP, Voice*/
 
 // Study, a Diamond app. Say what you're learning (or drop in a worksheet,
 // notes or a homework screenshot) and the AI makes a study sheet, tasks
@@ -33,7 +33,7 @@ window.StudyApp = (() => {
   };
   const LEVELS = [["11-13", "Ages 11–13"], ["14-16", "Ages 14–16"], ["16-18", "Ages 16–18"]];
   const LOADING = ["Reading what you sent…", "Finding the key points…", "Writing a worked example…", "Making tasks for you…", "Making quiz questions…", "Checking the answers…", "Nearly there…"];
-  const KIND_NAME = { practice: "Practice", research: "Research" };
+  const KIND_NAME = { practice: "Practice", research: "Research", speaking: "Speaking" };
   const VERDICT_WORDS = { right: "Spot on! ", close: "Nearly! ", notyet: "Not yet. " };
 
   // Cities on the map. Codes are just short names for passport stamps.
@@ -114,7 +114,8 @@ window.StudyApp = (() => {
   // shape before using it.
   const strings = (list) => Array.isArray(list) && list.every((item) => typeof item === "string");
   const goodTask = (task) => Boolean(task) && typeof task === "object" && Object.hasOwn(KIND_NAME, task.kind) &&
-    ["title", "task", "hint", "answer", "search"].every((key) => typeof task[key] === "string") && Number.isFinite(task.minutes);
+    ["title", "task", "hint", "answer", "search"].every((key) => typeof task[key] === "string") && Number.isFinite(task.minutes) &&
+    (task.voice === undefined || typeof task.voice === "string");
   function goodPlan(plan) {
     return Boolean(plan) && typeof plan === "object" &&
       typeof plan.title === "string" && typeof plan.subject === "string" && typeof plan.summary === "string" &&
@@ -137,6 +138,7 @@ window.StudyApp = (() => {
       feedback: typeof work?.feedback === "string" ? work.feedback : "",
       hint: Boolean(work?.hint),
       shown: Boolean(work?.shown),
+      spoken: Boolean(work?.spoken),
     };
   }
   function saveWork(i, changes) {
@@ -478,6 +480,8 @@ window.StudyApp = (() => {
     search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
     tick: '<path d="m6 12.5 4 4 8-9"/>',
     tasks: '<path d="M9.5 6.5h10M9.5 12h10M9.5 17.5h10"/><path d="m4 6.5 1.2 1.2 2.3-2.4M4 12l1.2 1.2 2.3-2.4M4 17.5l1.2 1.2 2.3-2.4"/>',
+    picture: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9.5" r="1.8"/><path d="m4 17 5-5 4 4 3-3 4 4"/>',
+    speaker: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/>',
   };
 
   const button = (text, onclick, kind = "") => el("button", { type: "button", class: `btn ${kind}`.trim(), onclick }, text);
@@ -532,6 +536,16 @@ window.StudyApp = (() => {
     if (plan.tips.length) {
       card.append(el("h3", {}, "Tips"), el("ul", { class: "study-tips" }, ...plan.tips.map((tip) => el("li", {}, tip))));
     }
+    // A picture of the topic, made in Bananapad.
+    card.append(el("button", {
+      type: "button",
+      class: "btn ghost small study-picture",
+      title: "Opens Bananapad with a picture idea for this topic",
+      onclick: () => openApp("bananapad", {
+        prompt: `A diagram that explains ${plan.title}${plan.subject ? ` (${plan.subject})` : ""}. Show: ${plan.points.slice(0, 3).join(" ")}`.slice(0, 600),
+        style: "diagram",
+      }),
+    }, icon(ICON.picture), "Make a picture of this"));
     return card;
   }
 
@@ -580,7 +594,9 @@ window.StudyApp = (() => {
 
     const box = el("textarea", {
       class: "study-input study-answer",
-      placeholder: task.kind === "research" ? "Write what you found out…" : "Write your answer (and your working)…",
+      placeholder: task.kind === "research" ? "Write what you found out…"
+        : task.kind === "speaking" ? (Voice.supported ? "Press the microphone and say it (or type it)…" : "Type what you'd say…")
+        : "Write your answer (and your working)…",
       maxlength: "3000",
       rows: "3",
       "aria-label": `Your answer to task ${i + 1}`,
@@ -627,7 +643,18 @@ window.StudyApp = (() => {
       card.append(el("button", { type: "button", class: "study-search", title: "Opens a Browser window", onclick: () => openApp("browse", { q: query }) },
         icon(ICON.search), el("span", {}, query)));
     }
-    card.append(box);
+    // Voice typing, in the language the answer will be in.
+    const mic = Voice.attach(box, {
+      lang: task.voice || Voice.langFor(session.plan.subject),
+      onMessage: showMessage,
+      onSpoken: () => saveWork(i, { text: box.value, spoken: true }),
+      label: task.kind === "speaking" ? "Say your answer" : "Speak instead of typing",
+    });
+    if (mic && busy) mic.disabled = true;
+    card.append(el("div", { class: `study-answer-row${task.kind === "speaking" ? " speaking" : ""}` }, box, mic ?? ""));
+    if (task.kind === "speaking" && !mic) {
+      card.append(el("p", { class: "study-task-hint" }, "This browser can't listen. Type what you'd say, or open Minimalist in Chrome, Edge or Safari."));
+    }
 
     const reveal = (changes) => {
       card.flush();
@@ -653,10 +680,23 @@ window.StudyApp = (() => {
     }
     if (work.shown && task.answer) {
       card.append(el("div", { class: "study-task-answer" },
-        el("p", { class: "study-label" }, task.kind === "research" ? "A good answer mentions" : "Answer"),
-        el("p", {}, task.answer)));
+        el("p", { class: "study-label" }, task.kind === "research" ? "A good answer mentions" : task.kind === "speaking" ? "You could say" : "Answer"),
+        el("p", {}, task.answer),
+        task.kind === "speaking" ? listenButton(task.answer, task.voice) : ""));
     }
     return card;
+  }
+
+  // Reads text out loud with the browser's voice (to hear how it's said).
+  function listenButton(text, lang) {
+    if (!("speechSynthesis" in window)) return "";
+    return el("button", { type: "button", class: "btn ghost small study-listen", onclick: () => {
+      speechSynthesis.cancel();
+      const speech = new SpeechSynthesisUtterance(text);
+      if (lang) speech.lang = lang;
+      speech.rate = 0.9;
+      speechSynthesis.speak(speech);
+    } }, icon(ICON.speaker), "Listen");
   }
 
   // Draws one task again, wherever it's showing.
@@ -690,7 +730,10 @@ window.StudyApp = (() => {
       const res = await fetch("/api/study/check", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind: task.kind, topic: session.title, title: task.title, task: task.task, answer: task.answer, reply: text, level: session.level }),
+        body: JSON.stringify({
+          kind: task.kind, spoken: workOf(session, i).spoken, topic: session.title, title: task.title,
+          task: task.task, answer: task.answer, reply: text, level: session.level,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.verdict) throw new Error(data.error || "Couldn't check that. Try again.");

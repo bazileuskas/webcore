@@ -17,8 +17,8 @@ The **•••** button in the bottom-left corner opens the menu:
   Liquid, or your own picture), glass windows you can drag, stack and resize
   from any edge or corner (drag one to the top of the screen for full screen,
   or to the left or right edge for half), a dock, a Start menu (<kbd>Ctrl</kbd>
-  <kbd>K</kbd>), a first-time setup, extra apps (Chat, Notepad, Code,
-  Calculator, Focus timer, Study), and syncing to an account.
+  <kbd>K</kbd>), a first-time setup, extra apps (Chat, Notepad, Bananapad,
+  Code, Calculator, Focus timer, Study), and syncing to an account.
 
 **Study** (in Diamond) turns studying into a trip. Pick a subject and topic, or
 drop in a worksheet (a photo, screenshot, PDF or pasted text), and Claude makes
@@ -28,7 +28,11 @@ in a Browser window); you write your answers and Claude checks them, or you
 use the hint and the answer. You check the sheet is what you're learning, pick
 how long to study, then fly between two cities on a dotted world map: the
 flight time is your study time. The tasks, the sheet and the quiz sit beside
-the map while you fly. When the plane lands you get a passport stamp. Homework from sites like Dr Frost works
+the map while you fly. Some tasks are speaking tasks (more of them in languages
+like French or Spanish): you press the microphone and say your answer, and the
+browser types what you said; "Listen" reads a good answer out loud. Every
+answer box has a microphone too. The sheet has a "Make a picture of this"
+button that opens Bananapad with a diagram idea. When the plane lands you get a passport stamp. Homework from sites like Dr Frost works
 by screenshot (<kbd>Win</kbd> <kbd>Shift</kbd> <kbd>S</kbd>), since those sites
 don't let other apps sign in to them. Studying without a sheet works even with
 no AI key.
@@ -41,6 +45,19 @@ open), up to 1,000 characters, and the newest 500 between two friends are
 kept. Either friend can remove or block the other, which deletes their
 messages. New messages arrive straight away, with a number on the dock.
 Chat needs accounts, so it needs the database below.
+
+**Bananapad** (in Diamond) is a notepad that makes pictures. Write what you
+want (or say it with the microphone), pick a shape (square, wide, tall,
+portrait, banner…) and a style (photo, drawing, cartoon, pixel art, diagram…),
+and Gemini's image model ("Nano Banana") draws it. Then change it with words
+("make it night time"), download it, copy it into a doc, or make it your
+wallpaper. The last 40 pictures stay on the device. Only pictures Bananapad
+made can be changed (they carry a signature), so it can't be used to edit
+people's photos.
+
+Voice typing uses the browser's own speech recognition. It's free, and works
+in Chrome, Edge and Safari (Chrome and Edge send the sound to Google or
+Microsoft to turn it into text). Firefox can't, so there's no microphone there.
 
 Built on [Scramjet](https://github.com/MercuryWorkshop/scramjet) (rewrites
 pages so they work inside the proxy) and
@@ -114,6 +131,17 @@ whole site (`STUDY_CHECK_DAILY_LIMIT`).
 To make it cheaper, change `MODEL` in `src/chat.js` to `claude-haiku-5-5`
 (far cheaper per message, but less smart).
 
+## Set up Bananapad (for a parent)
+
+Bananapad uses Google's Gemini image model with the key in `GEMINI_API_KEY`
+(on Render it comes from the linked environment group). `GEMINI_IMAGE_MODEL`
+picks the model (`gemini-nano-banana-2.1` if it isn't set). A picture costs
+about 4 cents. Minimalist limits it: 8 pictures per person every 10 minutes, 30
+a day and 300 a month for the whole site (`PICTURES_DAILY_LIMIT` and
+`PICTURES_MONTHLY_LIMIT` change that). The day and month counts are kept in
+the database, so they survive Render restarting the server; a picture that
+fails isn't counted. Without `GEMINI_API_KEY`, Bananapad says it isn't set up.
+
 ## Set up Diamond payments (for a parent)
 
 Diamond is sold through [Stripe](https://stripe.com), which shows its own
@@ -153,11 +181,12 @@ hashed (scrypt), never as plain text. Chat messages are stored in the same
 database as plain text, so whoever runs the database can read them. Accounts
 need somewhere to keep them:
 
-- **On Render:** add a Postgres database and set `DATABASE_URL` on the
-  service. Render's free Postgres is deleted after 30 days, so use a paid one
-  or another provider with a free plan (for example Neon). Without
-  `DATABASE_URL`, accounts and Chat stay switched off. The tables all start
-  with `minimalist_`, so the database can be shared with another app.
+- **On Render:** set `DATABASE_URL` on the service to a Postgres database's
+  address (on Render, its Internal Database URL). This one uses the
+  Unlimiteds Team studio's database (a paid one: Render's free Postgres is
+  deleted after 30 days). Without `DATABASE_URL`, accounts and Chat stay
+  switched off. The tables all start with `minimalist_`, so the database can
+  be shared with another app.
 - **On your own computer:** they're saved in `data/accounts.json` (or in the
   folder named by `DATA_DIR`). Don't commit that folder.
 
@@ -171,6 +200,8 @@ need somewhere to keep them:
 | AI | `src/chat.js` (model, limits, instructions) and the "AI" part of `public/app.js` |
 | Diamond payments | `src/diamond.js` (Stripe, price, Diamond codes) |
 | Accounts | `src/accounts.js` (server and storage) and `public/account.js` (sign-in form) |
+| Bananapad | `src/pictures.js` (Gemini, shapes, styles, the rules for pictures), the "Bananapad" part of `src/index.js` (limits), `src/usage.js` (daily counts) and `diamond/bananapad.js`, `diamond/bananapad.css` (the app) |
+| Voice typing | `diamond/voice.js` (used by Bananapad and Study) |
 | Chat | `src/friends.js` (friends, messages, limits, live updates) and `diamond/chat.js`, `diamond/chat.css` (the app) |
 | Diamond Desktop | `diamond/desktop.js` and `diamond/desktop.css` (only members can load these) |
 | Diamond wallpapers | `diamond/wallpapers.js` and `diamond/wallpapers.css` |

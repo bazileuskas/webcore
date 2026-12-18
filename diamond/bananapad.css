@@ -1,0 +1,329 @@
+/* Bananapad, a Diamond app (bananapad.js): the prompt, shape and style on
+   the left, the picture and your earlier ones on the right. Also the
+   microphone button (voice.js) that Bananapad and Study share. */
+
+.bp {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(270px, 340px) 1fr;
+  min-height: 0;
+}
+
+.bp-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 20px 20px 22px;
+  border-right: 1px solid var(--glass-line);
+  overflow-y: auto;
+}
+
+.bp-title { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.bp-title .app-tile { width: 42px; height: 42px; border-radius: 13px; }
+.bp-title h2 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -0.02em; }
+.bp-title p { margin: 1px 0 0; color: var(--muted); font-size: 13px; }
+
+.bp-prompt-row { position: relative; }
+
+.bp-prompt {
+  display: block;
+  width: 100%;
+  min-height: 104px;
+  padding: 12px 14px;
+  border: 1px solid var(--glass-line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  color: var(--fg);
+  font: inherit;
+  font-size: 14.5px;
+  line-height: 1.5;
+  resize: vertical;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.bp-prompt-row:has(.voice-btn) .bp-prompt { padding-right: 50px; }
+.bp-prompt::placeholder { color: var(--faint); }
+.bp-prompt:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.bp-prompt-row .voice-btn { position: absolute; right: 8px; bottom: 8px; }
+
+.bp-label {
+  margin: 6px 0 -2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.bp-shapes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.bp-shapes button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  height: 62px;
+  padding: 6px 2px 7px;
+  border: 1px solid var(--glass-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: var(--cursor-click, pointer);
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.bp-shapes button:hover { background: color-mix(in srgb, var(--fg) 9%, transparent); color: var(--fg); }
+.bp-shapes button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.bp-shapes button[aria-checked="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--fg);
+}
+
+.bp-shape-box {
+  border: 1.6px solid currentColor;
+  border-radius: 3px;
+  opacity: 0.85;
+}
+
+.bp-styles { display: flex; flex-wrap: wrap; gap: 6px; }
+.bp-styles .chip { padding: 5px 12px; font-size: 12.5px; }
+.desktop .bp-styles .chip[aria-checked="true"] { border-color: transparent; background: var(--accent); color: #fff; }
+
+/* Changing a picture keeps its shape and style. */
+.bp.changing .bp-shapes,
+.bp.changing .bp-styles,
+.bp.changing .bp-label:not(.bp-prompt-label) { display: none; }
+
+.bp-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  font-size: 13px;
+}
+
+.bp-mode[hidden] { display: none; }
+
+.bp-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-2);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: var(--cursor-click, pointer);
+}
+
+.bp-make { width: 100%; margin-top: 8px; gap: 8px; }
+.bp-make:disabled { opacity: 0.55; cursor: default; filter: none; }
+
+.bp-left { margin: -2px 0 0; color: var(--muted); font-size: 12.5px; text-align: center; }
+.bp-left:empty { display: none; }
+
+.bp-ideas-box { margin-top: 4px; font-size: 13px; }
+.bp-ideas-box summary { color: var(--muted); cursor: var(--cursor-click, pointer); }
+.bp-ideas-box summary:hover { color: var(--fg); }
+.bp-ideas { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 10px; }
+.bp-ideas .chip { max-width: 100%; text-align: left; border-radius: 12px; }
+
+.bp-icon { display: inline-grid; place-items: center; }
+.bp-icon svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The picture */
+
+.bp-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  padding: 22px 22px 16px;
+  overflow-y: auto;
+}
+
+.bp-stage {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  width: 100%;
+  min-height: 220px;
+}
+
+.bp-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  max-width: 100%;
+  max-height: min(62vh, 100%);
+  height: 100%;
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 30% 20%, color-mix(in srgb, #fde047 14%, transparent), transparent 55%),
+    color-mix(in srgb, var(--fg) 5%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg) 12%, transparent);
+  overflow: hidden;
+}
+
+/* Wide shapes fit the width rather than the height. */
+.bp-frame[style*="16 / 9"],
+.bp-frame[style*="21 / 9"],
+.bp-frame[style*="3 / 2"],
+.bp-frame[style*="4 / 3"] { width: 100%; height: auto; }
+
+.bp-frame.has-image { background: none; box-shadow: 0 18px 50px -22px rgb(0 0 0 / 0.7); }
+
+.bp-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 20px;
+  color: var(--muted);
+  font-size: 13.5px;
+  text-align: center;
+}
+
+.bp-empty .bp-icon svg { width: 40px; height: 40px; stroke-width: 1.4; color: #eab308; }
+
+.bp-frame.waiting::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 30%, color-mix(in srgb, #fde047 22%, transparent) 50%, transparent 70%);
+  background-size: 250% 100%;
+  animation: bp-shine 1.6s linear infinite;
+}
+
+.bp-frame.waiting .bp-icon svg { animation: bp-bob 1.4s ease-in-out infinite; }
+
+@keyframes bp-shine { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+@keyframes bp-bob { 50% { transform: translateY(-5px) rotate(-8deg); } }
+
+.bp-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  animation: bp-in 0.5s var(--ease, ease);
+}
+
+@keyframes bp-in { from { opacity: 0; transform: scale(0.97); } }
+
+.bp-caption {
+  max-width: 640px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.bp-caption:empty,
+.bp-actions:empty { display: none; }
+
+.bp-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.bp-actions .btn { gap: 6px; }
+.bp-delete:hover { color: #ef4444; }
+
+.bp-gallery {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 2px 4px;
+  border-top: 1px solid var(--glass-line);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.bp-gallery[hidden] { display: none; }
+
+.bp-thumb {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+  overflow: hidden;
+  cursor: var(--cursor-click, pointer);
+  opacity: 0.8;
+  transition: opacity 0.15s, transform 0.15s, box-shadow 0.15s;
+}
+
+.bp-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.bp-thumb:hover { opacity: 1; transform: translateY(-2px); }
+.bp-thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bp-thumb.on { opacity: 1; box-shadow: 0 0 0 2.5px var(--accent); }
+
+@container (max-width: 700px) {
+  .bp { grid-template-columns: 1fr; grid-template-rows: auto 1fr; overflow-y: auto; }
+  .bp-controls { border-right: 0; border-bottom: 1px solid var(--glass-line); overflow: visible; }
+  .bp-view { overflow: visible; }
+  .bp-stage { min-height: 260px; }
+  .bp-frame { max-height: 60vh; }
+}
+
+/* The microphone button (voice.js) */
+
+.voice-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--glass-line);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  color: var(--muted);
+  cursor: var(--cursor-click, pointer);
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.voice-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.voice-btn:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 10%, transparent); }
+.voice-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.voice-btn:disabled { opacity: 0.5; cursor: default; }
+
+.voice-btn.on {
+  border-color: transparent;
+  background: #ef4444;
+  color: #fff;
+  animation: voice-pulse 1.4s ease-out infinite;
+}
+
+@keyframes voice-pulse {
+  0% { box-shadow: 0 0 0 0 rgb(239 68 68 / 0.5); }
+  100% { box-shadow: 0 0 0 12px rgb(239 68 68 / 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-btn.on,
+  .bp-frame.waiting::before,
+  .bp-frame.waiting .bp-icon svg,
+  .bp-image { animation: none; }
+}

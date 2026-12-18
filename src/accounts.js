@@ -65,6 +65,11 @@ const CHAT_TABLES = [
     created_at BIGINT NOT NULL
   )`,
   "CREATE INDEX IF NOT EXISTS minimalist_messages_pair ON minimalist_messages (a, b, id)",
+  // Counts that must survive restarts, like how many pictures were made today.
+  `CREATE TABLE IF NOT EXISTS minimalist_usage (
+    key TEXT PRIMARY KEY,
+    count INTEGER NOT NULL DEFAULT 0
+  )`,
   `CREATE TABLE IF NOT EXISTS minimalist_reads (
     user_id INTEGER NOT NULL REFERENCES minimalist_users(id) ON DELETE CASCADE,
     other_id INTEGER NOT NULL REFERENCES minimalist_users(id) ON DELETE CASCADE,
@@ -202,6 +207,15 @@ export async function sqlStore(query) {
       );
       return Object.fromEntries(rows.map((row) => [Number(row.sender), Number(row.count)]));
     },
+    // Adds to a count and returns the new count.
+    async addUse(key, amount) {
+      const { rows } = await query(
+        `INSERT INTO minimalist_usage (key, count) VALUES ($1, $2)
+         ON CONFLICT (key) DO UPDATE SET count = minimalist_usage.count + $2 RETURNING count`,
+        [key, amount],
+      );
+      return Number(rows[0].count);
+    },
     async setRead(id, other, upTo) {
       await query(
         `INSERT INTO minimalist_reads (user_id, other_id, last_read) VALUES ($1, $2, $3)
@@ -237,6 +251,7 @@ export async function fileStore(folder) {
   saved.messages ??= {};
   saved.nextMessage ??= 1;
   saved.reads ??= {};
+  saved.usage ??= {};
   await save();
   const find = (test) => {
     const user = saved.users.find(test);
@@ -349,6 +364,11 @@ export async function fileStore(folder) {
         if (count) out[other] = count;
       }
       return out;
+    },
+    async addUse(key, amount) {
+      saved.usage[key] = (saved.usage[key] ?? 0) + amount;
+      await save();
+      return saved.usage[key];
     },
     async setRead(id, other, upTo) {
       const key = `${id}:${other}`;

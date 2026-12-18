@@ -598,6 +598,7 @@ textarea.study-input { min-height: 96px; resize: vertical; line-height: 1.5; }
 }
 
 .study-kind.research { background: color-mix(in srgb, #14b8a6 18%, transparent); color: #14b8a6; }
+.study-kind.speaking { background: color-mix(in srgb, #f97316 18%, transparent); color: #f97316; }
 
 .study-task-tick {
   display: grid;
@@ -639,6 +640,19 @@ textarea.study-input { min-height: 96px; resize: vertical; line-height: 1.5; }
 
 .study-answer { min-height: 76px; padding: 10px 12px; font-size: 14px; line-height: 1.45; resize: vertical; }
 .study-answer:disabled { opacity: 0.6; }
+
+/* The answer box, with the microphone (voice.js) in its corner. */
+.study-answer-row { position: relative; }
+.study-answer-row .study-answer { display: block; }
+.study-answer-row:has(.voice-btn) .study-answer { padding-right: 50px; }
+.study-answer-row .voice-btn { position: absolute; right: 8px; bottom: 10px; }
+/* On speaking tasks it's the main way to answer, so it's bigger. */
+.study-answer-row.speaking .voice-btn { width: 42px; height: 42px; border-color: transparent; background: #f97316; color: #fff; }
+.study-answer-row.speaking .voice-btn.on { background: #ef4444; }
+.study-answer-row.speaking:has(.voice-btn) .study-answer { padding-right: 58px; }
+
+.study-listen { margin-top: 8px; gap: 6px; }
+.study-picture { margin-top: 22px; gap: 7px; }
 
 .study-task-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 

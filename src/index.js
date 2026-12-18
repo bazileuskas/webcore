@@ -10,6 +10,8 @@ import { searchVideos } from "./youtube.js";
 import { searchWeb, SearchError } from "./search.js";
 import { chatReady, cleanHistory, streamChat, chatErrorMessage } from "./chat.js";
 import { makePlan, checkAnswer, StudyError, LEVELS, FILE_TYPES, MAX_FILE_BYTES } from "./study.js";
+import { picturesReady, readRequest, makePicture, PictureError, SHAPES, STYLES } from "./pictures.js";
+import { takeOne, leftToday } from "./usage.js";
 import {
   diamondReady, diamondPrice, readCode, startCheckout, finishCheckout, isMember, billingPage, DiamondError, FREE_CODE,
 } from "./diamond.js";
@@ -356,7 +358,9 @@ const underDailyCheckLimit = dailyLimit(Number(process.env.STUDY_CHECK_DAILY_LIM
 
 function checkRequest(body) {
   const check = {
-    kind: body?.kind === "research" ? "research" : "practice",
+    kind: ["research", "speaking"].includes(body?.kind) ? body.kind : "practice",
+    // Said out loud and turned into text by the browser.
+    spoken: body?.spoken === true,
     topic: field(body?.topic, 80),
     title: field(body?.title, 80),
     task: field(body?.task, 1000),
@@ -390,6 +394,69 @@ app.post("/api/study/check", express.json({ limit: "64kb" }), async (req, res) =
     if (err instanceof StudyError) return res.status(err.status).json({ error: err.message });
     console.warn("Study check failed:", err.status ?? "", err.message);
     res.status(502).json({ error: chatErrorMessage(err) });
+  }
+});
+
+/* Bananapad: pictures from a prompt (see pictures.js). Each one costs about
+   4 cents of the studio's Gemini money, so there are limits for each visitor,
+   each day and each month (PICTURES_DAILY_LIMIT, 30, and
+   PICTURES_MONTHLY_LIMIT, 300, unless set on Render). */
+
+const underPictureLimit = perVisitorLimit(8, 10 * 60 * 1000);
+const pictureLimits = {
+  day: Number(process.env.PICTURES_DAILY_LIMIT) || 30,
+  month: Number(process.env.PICTURES_MONTHLY_LIMIT) || 300,
+};
+
+async function diamondOnly(req, res) {
+  try {
+    if (await diamondFor(req)) return true;
+    res.status(403).json({ error: "Bananapad is part of Minimalist Diamond." });
+  } catch {
+    res.status(503).json({ error: "Couldn't check your Diamond right now. Try again in a moment." });
+  }
+  return false;
+}
+
+app.get("/api/pictures", async (req, res) => {
+  if (!(await diamondOnly(req, res))) return;
+  res.set("Cache-Control", "no-store");
+  res.json({
+    ready: picturesReady(),
+    shapes: SHAPES,
+    styles: Object.keys(STYLES),
+    left: picturesReady() ? await leftToday("pictures", pictureLimits) : 0,
+  });
+});
+
+app.post("/api/pictures", express.json({ limit: "9mb" }), async (req, res) => {
+  if (!(await diamondOnly(req, res))) return;
+  if (!picturesReady()) return res.status(503).json({ error: "Bananapad isn't set up yet: it needs the studio's GEMINI_API_KEY on Render." });
+  let request;
+  try {
+    request = readRequest(req.body);
+  } catch (err) {
+    return res.status(err.status ?? 400).json({ error: err.message });
+  }
+  if (!underPictureLimit(req.ip)) return res.status(429).json({ error: "That's a lot of pictures. Wait a few minutes." });
+  const allowance = await takeOne("pictures", pictureLimits);
+  if (allowance.over) {
+    return res.status(429).json({ error: allowance.over === "day" ? "Bananapad has made all its pictures for today. Try again tomorrow." : "Bananapad has made all its pictures for this month." });
+  }
+
+  const stop = new AbortController();
+  res.on("close", () => stop.abort());
+  try {
+    const picture = await makePicture(request, stop.signal);
+    res.json({ ...picture, left: await leftToday("pictures", pictureLimits) });
+  } catch (err) {
+    // Closed the page while it was being made: Google may still charge, so it counts.
+    if (stop.signal.aborted) return;
+    // No picture, no cost: it doesn't count.
+    await allowance.giveBack();
+    if (err instanceof PictureError) return res.status(err.status).json({ error: err.message });
+    console.warn("Bananapad failed:", err.message);
+    res.status(502).json({ error: "Couldn't make the picture right now. Try again in a moment." });
   }
 });
 

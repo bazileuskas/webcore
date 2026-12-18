@@ -17,3 +17,5 @@ services:
         sync: false # for Diamond payments; a parent sets it in Render's dashboard
       - key: DIAMOND_SECRET
         generateValue: true # signs Diamond codes; Render makes a random one
+      - key: DATABASE_URL
+        sync: false # accounts and Chat; the Postgres address, set in Render's dashboard
