@@ -77,6 +77,7 @@ const ICONS = {
   search: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
   wallpaper: svg('<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9.5" r="1.8"/><path d="m4 17 5-5 4 4 3-3 4 4"/>'),
   look: svg('<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.9-.6-1.3-.6-2.1 0-.9.7-1.5 1.6-1.5H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>'),
+  size: svg('<path d="M2.5 19 7.5 6l5 13"/><path d="M4.4 14.5h6.2"/><path d="M14 19l3.5-9 3.5 9"/><path d="M15.2 16h4.6"/>'),
   user: svg('<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>'),
   gem: svg('<path d="M7 4.5h10l3.5 5L12 19.5 3.5 9.5z"/><path d="M3.5 9.5h17"/><path d="M10 4.5 8.5 9.5l3.5 10 3.5-10L14 4.5"/>'),
   keys: svg('<rect x="2.5" y="6" width="19" height="12" rx="3"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8"/>'),
@@ -134,14 +135,30 @@ let toastAction = null;
 // the action (like opening a chat).
 function showMessage(message, hint = "Tap to close", action = null) {
   toast.replaceChildren(message, el("small", {}, hint));
+  toast.classList.remove("leaving");
   toast.hidden = false;
   toastAction = action;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toast.hidden = true; }, 7000);
+  toastTimer = setTimeout(hideMessage, 7000);
+}
+
+// The message slides away (or just goes, with animations off).
+function hideMessage() {
+  clearTimeout(toastTimer);
+  if (toast.hidden) return;
+  if (!smooth()) {
+    toast.hidden = true;
+    return;
+  }
+  toast.classList.add("leaving");
+  toastTimer = setTimeout(() => {
+    toast.hidden = true;
+    toast.classList.remove("leaving");
+  }, 220);
 }
 
 toast.addEventListener("click", () => {
-  toast.hidden = true;
+  hideMessage();
   const action = toastAction;
   toastAction = null;
   action?.();
@@ -162,8 +179,12 @@ const CHOICES = {
 };
 const DEFAULTS = {
   wallpaper: "ember", accent: "#f43f5e", theme: "dark", taskbar: "dock", clockFont: "thin",
-  bigClock: true, clock24: false, motion: true, glass: true,
+  bigClock: true, clock24: false, motion: true, glass: true, animations: true,
+  // Settings → Size, in percent.
+  sizeAll: 100, sizeButtons: 100, sizeIcons: 100, sizeDock: 100,
 };
+// The smallest and biggest each size can be.
+const RANGES = { sizeAll: [80, 150], sizeButtons: [80, 160], sizeIcons: [60, 170], sizeDock: [60, 160] };
 
 // Only settings this Desktop knows, with the right kind of value (they can
 // come from the account).
@@ -176,6 +197,11 @@ function cleanSettings(saved) {
     if (key === "wallpaper" && !Wallpapers.list.some((item) => item.id === value)) continue;
     if (key === "accent" && !/^#[0-9a-f]{6}$/i.test(value)) continue;
     if (CHOICES[key] && !CHOICES[key].includes(value)) continue;
+    if (RANGES[key]) {
+      if (!Number.isFinite(value)) continue;
+      clean[key] = Math.round(Math.min(RANGES[key][1], Math.max(RANGES[key][0], value)));
+      continue;
+    }
     clean[key] = value;
   }
   return clean;
@@ -184,6 +210,34 @@ function cleanSettings(saved) {
 const settings = { ...DEFAULTS, ...cleanSettings(store.get("settings", {})) };
 let shownWallpaper = null;
 let shownTheme = null;
+let shownSize = null;
+
+// Windows, the dock and everything else move only when animations are on
+// (and the computer isn't set to reduce motion).
+const smooth = () => settings.animations && !stillMotion.matches;
+
+// Settings → Size: zoom amounts for desktop.css. Everything zooms windows,
+// title bars, menus, the dock and icons; the dock, icons and buttons can be
+// bigger or smaller on top of that.
+function applySizes() {
+  const all = settings.sizeAll / 100;
+  const zoom = {
+    "--ui-z": all,
+    "--btn-z": settings.sizeButtons / 100,
+    "--icon-z": (all * settings.sizeIcons) / 100,
+    "--dock-z": (all * settings.sizeDock) / 100,
+  };
+  for (const [name, value] of Object.entries(zoom)) root.style.setProperty(name, String(Math.round(value * 1000) / 1000));
+  dockMoved();
+  if (shownSize === settings.sizeAll) return;
+  shownSize = settings.sizeAll;
+  // The Calculator and Focus keep their shape, so they grow and shrink too.
+  for (const win of windows) {
+    if (win.app.fixed) setRect(win, { ...win.rect, ...fixedSize(win.app) });
+  }
+}
+
+const fixedSize = (app) => ({ w: Math.round(app.size[0] * settings.sizeAll / 100), h: Math.round(app.size[1] * settings.sizeAll / 100) });
 
 function applySettings() {
   if (settings.theme === "auto") delete root.dataset.theme;
@@ -194,6 +248,8 @@ function applySettings() {
   root.dataset.bigClock = settings.bigClock ? "on" : "off";
   root.dataset.motion = settings.motion ? "on" : "off";
   root.dataset.glass = settings.glass ? "on" : "off";
+  root.dataset.anim = settings.animations ? "on" : "off";
+  applySizes();
 
   const dark = settings.theme === "dark" || (settings.theme === "auto" && deviceDark.matches);
   // Dots and Plain follow light or dark; the others are always dark.
@@ -273,7 +329,62 @@ function openApp(id, options = {}) {
   layer.append(win.el);
   place(win);
   showWindow(win);
+  // It grows out of what was clicked (an icon, a dock button, a menu), or
+  // out of its dock button.
+  const press = lastPress && performance.now() - lastPress.at < 800 ? lastPress : dockSpot(app.id);
+  play(win, [{ transform: "scale(0.3)", opacity: 0 }, { opacity: 1, offset: 0.3 }, { transform: "none", opacity: 1 }],
+    { duration: 520, easing: "cubic-bezier(0.22, 1.2, 0.36, 1)", from: press });
   return win;
+}
+
+// Where the pointer last went down, for windows to grow out of.
+let lastPress = null;
+addEventListener("pointerdown", (e) => {
+  lastPress = { x: e.clientX, y: e.clientY, at: performance.now() };
+}, true);
+
+// The middle of an app's dock button (or of the dock).
+function dockSpot(id) {
+  const task = $("task-apps").querySelector(`[data-id="${CSS.escape(id)}"]`);
+  const box = (task ?? $("taskbar")).getBoundingClientRect();
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+}
+
+// Animates a window (transform and opacity), growing from or shrinking to
+// a point on the screen. Only one animation runs per window at a time.
+function play(win, frames, { duration, easing, from }, done) {
+  win.anim?.cancel();
+  win.anim = null;
+  if (!smooth() || win.el.hidden) return done?.();
+  const box = win.el.getBoundingClientRect();
+  const origin = from ? `${Math.round(from.x - box.left)}px ${Math.round(from.y - box.top)}px` : "50% 50%";
+  const anim = win.el.animate(frames.map((frame) => ({ transformOrigin: origin, ...frame })), { duration, easing });
+  win.anim = anim;
+  anim.onfinish = () => {
+    if (win.anim === anim) win.anim = null;
+    done?.();
+  };
+}
+
+// Changes a window's place or size (full screen, a snapped half), sliding it
+// smoothly from where it was.
+function morph(win, change) {
+  if (!smooth() || win.el.hidden) return change();
+  win.anim?.cancel();
+  win.anim = null;
+  const first = win.el.getBoundingClientRect();
+  change();
+  const last = win.el.getBoundingClientRect();
+  if (!last.width || !last.height) return;
+  const dx = first.left - last.left;
+  const dy = first.top - last.top;
+  const sx = first.width / last.width;
+  const sy = first.height / last.height;
+  if (Math.abs(dx) + Math.abs(dy) < 1 && Math.abs(sx - 1) + Math.abs(sy - 1) < 0.01) return;
+  win.anim = win.el.animate([
+    { transformOrigin: "0 0", transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
+    { transformOrigin: "0 0", transform: "none" },
+  ], { duration: 340, easing: "cubic-bezier(0.2, 0.9, 0.25, 1)" });
 }
 
 function createWindow(app, options) {
@@ -285,7 +396,7 @@ function createWindow(app, options) {
     el("div", { class: "win-lights" },
       light("close", "Close", '<path d="M7 7l10 10"/><path d="M17 7 7 17"/>', () => closeWindow(win)),
       light("min", "Minimize", '<path d="M6 12h12"/>', () => minimize(win)),
-      light("max", "Full screen", '<path d="M6 12h12"/><path d="M12 6v12"/>', () => setMax(win, !win.max))),
+      light("max", "Full screen", '<path d="M6 12h12"/><path d="M12 6v12"/>', () => setMax(win, !win.max, true))),
     el("div", { class: "win-name" }, tile(app.id), title));
   win.body = el("div", { class: "win-body" });
   win.el = el("section", { class: app.fixed ? "win fixed" : "win", role: "dialog", "aria-label": app.name }, bar, win.body);
@@ -320,7 +431,7 @@ function createWindow(app, options) {
   win.el.addEventListener("pointerdown", () => focusWindow(win), true);
   bar.addEventListener("pointerdown", (e) => startDrag(win, e));
   bar.addEventListener("dblclick", (e) => {
-    if (!e.target.closest("button")) setMax(win, !win.max);
+    if (!e.target.closest("button")) setMax(win, !win.max, true);
   });
   return win;
 }
@@ -343,7 +454,8 @@ const area = () => ({ w: layer.clientWidth, h: layer.clientHeight });
 function place(win) {
   const { w: width, h: height } = area();
   const saved = spots[win.app.id];
-  let [w, h] = win.app.size;
+  // New windows are as much bigger as everything else (Settings → Size).
+  let { w, h } = fixedSize(win.app);
   if (saved && !win.app.fixed) ({ w, h } = saved);
   w = Math.min(w, width - 16);
   h = Math.min(h, height - 16);
@@ -356,6 +468,9 @@ function place(win) {
     y = Math.max(8, (height - h) / 2.5) + cascade;
     cascade = (cascade + 28) % 140;
   }
+  // A new window starts fully on the screen.
+  x = Math.min(Math.max(x, 0), Math.max(0, width - w));
+  y = Math.min(Math.max(y, 0), Math.max(0, height - h));
   setRect(win, { x, y, w, h });
   // Study opens as big as the screen (the green light makes it smaller).
   if (small.matches || win.app.full) setMax(win, true);
@@ -373,7 +488,7 @@ function setRect(win, rect) {
   const x = Math.round(Math.min(Math.max(rect.x, 120 - w), width - 120));
   const y = Math.round(Math.min(Math.max(rect.y, 0), height - 44));
   win.rect = { x, y, w, h };
-  Object.assign(win.el.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+  Object.assign(win.el.style, { translate: `${x}px ${y}px`, width: `${w}px`, height: `${h}px` });
 }
 
 function remember(win) {
@@ -404,11 +519,17 @@ function updateCovered() {
 }
 
 function showWindow(win) {
+  const tucked = win.min;
   win.min = false;
   win.el.hidden = false;
   focusWindow(win);
   renderTaskbar();
   updateCovered();
+  // Coming back from the dock, it grows out of its dock button.
+  if (tucked) {
+    play(win, [{ transform: "scale(0.06)", opacity: 0 }, { opacity: 1, offset: 0.35 }, { transform: "none", opacity: 1 }],
+      { duration: 460, easing: "cubic-bezier(0.22, 1.12, 0.36, 1)", from: dockSpot(win.app.id) });
+  }
 }
 
 // Gives the front to the highest window still showing, if there is one.
@@ -421,45 +542,71 @@ function focusTopmost() {
   renderTaskbar();
 }
 
+// Tucks a window into the dock: it shrinks into its dock button.
 function minimize(win) {
   win.min = true;
-  win.el.hidden = true;
   if (active === win) focusTopmost();
   else renderTaskbar();
   updateCovered();
+  play(win, [{ transform: "none", opacity: 1 }, { opacity: 1, offset: 0.55 }, { transform: "scale(0.06)", opacity: 0 }],
+    { duration: 380, easing: "cubic-bezier(0.55, 0, 0.35, 1)", from: dockSpot(win.app.id) },
+    () => { if (win.min) win.el.hidden = true; });
 }
 
-function setMax(win, on) {
+// Full screen on or off. "animate" slides it there (not when it's opening
+// or being dragged).
+function setMax(win, on, animate = false) {
   if (small.matches) on = true;
-  win.max = on;
-  win.el.classList.toggle("max", on);
+  const change = () => {
+    win.max = on;
+    win.el.classList.toggle("max", on);
+  };
+  if (animate && win.max !== on) morph(win, change);
+  else change();
   updateCovered();
 }
 
 function closeWindow(win) {
   for (const undo of win.cleanup) undo();
   windows.splice(windows.indexOf(win), 1);
-  win.el.classList.add("closing");
   win.el.style.pointerEvents = "none";
-  setTimeout(() => win.el.remove(), 180);
+  play(win, [{ transform: "none", opacity: 1 }, { transform: "scale(0.92) translateY(10px)", opacity: 0 }],
+    { duration: 190, easing: "cubic-bezier(0.4, 0, 1, 1)" },
+    () => win.el.remove());
+  // (The animation's last frame isn't kept, so hide it until it's removed.)
+  if (win.anim) win.anim.effect.updateTiming({ fill: "forwards" });
   if (active === win) focusTopmost();
   else renderTaskbar();
   updateCovered();
 }
 
-// Follows the pointer for a drag. Pages in windows would swallow the pointer
-// as it passes over them, so they ignore it until the drag ends.
+// Follows the pointer for a drag, once per frame. Pages in windows would
+// swallow the pointer as it passes over them, so they ignore it until the
+// drag ends.
 function track(e, target, onMove, onEnd) {
   document.body.classList.add("moving");
   try { target.setPointerCapture(e.pointerId); } catch {}
+  let latest = null;
+  let frame = 0;
+  const step = () => {
+    frame = 0;
+    if (latest) onMove(latest);
+    latest = null;
+  };
+  const move = (ev) => {
+    latest = ev;
+    if (!frame) frame = requestAnimationFrame(step);
+  };
   const end = () => {
+    cancelAnimationFrame(frame);
+    step();
     document.body.classList.remove("moving");
-    target.removeEventListener("pointermove", onMove);
+    target.removeEventListener("pointermove", move);
     target.removeEventListener("pointerup", end);
     target.removeEventListener("pointercancel", end);
     onEnd();
   };
-  target.addEventListener("pointermove", onMove);
+  target.addEventListener("pointermove", move);
   target.addEventListener("pointerup", end);
   target.addEventListener("pointercancel", end);
 }
@@ -490,6 +637,8 @@ function startDrag(win, e) {
   const startX = e.clientX;
   const startY = e.clientY;
   let zone = null;
+  win.anim?.cancel();
+  win.el.classList.add("dragging");
   track(e, e.currentTarget,
     (ev) => {
       // Dragging a full-screen window shrinks it back, under the pointer.
@@ -509,9 +658,10 @@ function startDrag(win, e) {
       }
     },
     () => {
+      win.el.classList.remove("dragging");
       snapGhost.hidden = true;
-      if (zone === "max") return setMax(win, true);
-      if (zone) setRect(win, snapRect(zone));
+      if (zone === "max") return setMax(win, true, true);
+      if (zone) morph(win, () => setRect(win, snapRect(zone)));
       if (!win.max) remember(win);
     });
 }
@@ -552,6 +702,7 @@ addEventListener("resize", () => {
     setRect(win, win.rect);
     if (small.matches) setMax(win, true);
   }
+  dockMoved();
 });
 
 /* ---------- Apps from the Shop ---------- */
@@ -587,8 +738,8 @@ function removeApp(id) {
 /* ---------- Desktop icons and dock ---------- */
 
 function renderIcons() {
-  $("icons").replaceChildren(...APP_LIST.map((app) =>
-    el("button", { type: "button", class: "icon-app", onclick: () => openApp(app.id) },
+  $("icons").replaceChildren(...APP_LIST.map((app, i) =>
+    el("button", { type: "button", class: "icon-app", style: `--i: ${i}`, onclick: () => openApp(app.id) },
       tile(app.id),
       el("span", { class: "icon-name" }, app.name))));
 }
@@ -612,12 +763,80 @@ function renderTaskbar() {
     return el("button", {
       type: "button",
       class: `task${open ? " running" : ""}${front ? " active" : ""}`,
+      "data-id": id,
       "data-name": app.name,
       "aria-label": count ? `${app.name} (${count} new)` : app.name,
       onclick: () => taskClick(app),
     }, tile(id), count ? el("span", { class: "task-badge" }, count > 99 ? "99+" : String(count)) : "");
   }));
+  dockMoved();
 }
+
+/* ---------- Dock magnification ---------- */
+
+// Like a real dock: the icon under the pointer grows, and its neighbors a
+// little less the farther away they are. Each icon's middle is measured
+// while nothing is grown, so the icons don't chase the pointer.
+const dock = $("taskbar");
+const roomy = matchMedia("(hover: hover) and (min-width: 720px)");
+const magnifier = { x: null, centers: null, frame: 0, settledAt: 0 };
+const GROW = 0.6;   // how much bigger the icon under the pointer gets
+const REACH = 170;  // how far the growing reaches, in pixels at normal size
+
+const canMagnify = () => smooth() && settings.taskbar === "dock" && roomy.matches;
+const dockTasks = () => [...dock.querySelectorAll(".task")];
+
+function measureDock() {
+  magnifier.centers = dockTasks().map((task) => {
+    const box = task.getBoundingClientRect();
+    return box.left + box.width / 2;
+  });
+}
+
+function growDock() {
+  magnifier.frame = 0;
+  const tasks = dockTasks();
+  const reach = REACH * (settings.sizeAll * settings.sizeDock) / 10000;
+  tasks.forEach((task, i) => {
+    const d = magnifier.x == null ? Infinity : Math.abs(magnifier.x - (magnifier.centers?.[i] ?? Infinity));
+    const near = d < reach ? (1 + Math.cos((d / reach) * Math.PI)) / 2 : 0;
+    if (near > 0.001) task.style.setProperty("--s", (1 + GROW * near).toFixed(3));
+    else task.style.removeProperty("--s");
+  });
+}
+
+// The dock changed (new buttons, a new size): measure again. If the pointer
+// is on it, the new buttons are grown right away, without a jump.
+function dockMoved() {
+  magnifier.centers = null;
+  if (magnifier.x == null) return;
+  dock.classList.add("instant");
+  for (const task of dockTasks()) task.style.removeProperty("--s");
+  if (canMagnify()) {
+    measureDock();
+    growDock();
+  } else {
+    magnifier.x = null;
+  }
+  requestAnimationFrame(() => requestAnimationFrame(() => dock.classList.remove("instant")));
+}
+
+dock.addEventListener("pointermove", (e) => {
+  if (e.pointerType !== "mouse" || !canMagnify()) return;
+  // Measure when nothing is grown (just arrived, and the last time has settled).
+  if (!magnifier.centers || (magnifier.x == null && performance.now() > magnifier.settledAt)) measureDock();
+  magnifier.x = e.clientX;
+  dock.classList.add("magnify");
+  if (!magnifier.frame) magnifier.frame = requestAnimationFrame(growDock);
+});
+
+dock.addEventListener("pointerleave", () => {
+  if (magnifier.x == null) return;
+  magnifier.x = null;
+  magnifier.settledAt = performance.now() + 400;
+  dock.classList.remove("magnify");
+  if (!magnifier.frame) magnifier.frame = requestAnimationFrame(growDock);
+});
 
 // Dock buttons open an app, bring it to the front, or tuck it away if it's
 // already in front.
@@ -661,9 +880,10 @@ function findPicks(query) {
   const matches = (name) => name.toLowerCase().includes(words);
   const found = APP_LIST.filter((app) => matches(app.name))
     .map((app) => ({ label: app.name, kind: "App", app: app.id, run: () => openApp(app.id) }));
-  if (matches("wallpaper") || matches("theme") || matches("account")) {
-    const page = matches("account") ? "account" : matches("wallpaper") ? "wallpaper" : "look";
-    found.push({ label: `Settings: ${page === "look" ? "Look" : page[0].toUpperCase() + page.slice(1)}`, kind: "Setting", app: "settings", run: () => openApp("settings", { page }) });
+  const sizeWords = ["size", "bigger", "smaller", "zoom", "buttons", "animations", "smooth"];
+  if (matches("wallpaper") || matches("theme") || matches("account") || sizeWords.some(matches)) {
+    const page = matches("account") ? "account" : matches("wallpaper") ? "wallpaper" : matches("theme") ? "look" : "size";
+    found.push({ label: `Settings: ${page[0].toUpperCase() + page.slice(1)}`, kind: "Setting", app: "settings", run: () => openApp("settings", { page }) });
   }
   for (const item of ShopApp.search(words)) {
     found.push({ label: `${item.name} (in the Shop)`, kind: "Shop", app: "shop", run: () => openApp("shop", { show: item.id }) });
@@ -722,13 +942,13 @@ function runPick(index) {
 }
 
 function renderStartHome() {
-  $("start-apps").replaceChildren(...APP_LIST.map((app) =>
-    el("button", { type: "button", class: "start-app", onclick: () => { closeStart(); openApp(app.id); } },
+  $("start-apps").replaceChildren(...APP_LIST.map((app, i) =>
+    el("button", { type: "button", class: "start-app", style: `--i: ${i}`, onclick: () => { closeStart(); openApp(app.id); } },
       tile(app.id), el("span", {}, app.name))));
   // Six games, different every time.
   const games = [...GAMES].sort(() => Math.random() - 0.5).slice(0, 6);
-  $("start-games").replaceChildren(...games.map((game) =>
-    el("button", { type: "button", class: "start-game", title: game.name, onclick: () => { closeStart(); openApp("browse", { q: game.url }); } },
+  $("start-games").replaceChildren(...games.map((game, i) =>
+    el("button", { type: "button", class: "start-game", style: `--i: ${APP_LIST.length + i}`, title: game.name, onclick: () => { closeStart(); openApp("browse", { q: game.url }); } },
       el("span", { class: "game-tile" }, game.icon), el("span", {}, game.name))));
 }
 
@@ -737,8 +957,14 @@ function showStartHome(home) {
   startResults.hidden = home;
 }
 
+let startClosing = 0;
+const startOpen = () => !startMenu.hidden && !startClosing;
+
 function openStart() {
-  toast.hidden = true;
+  hideMessage();
+  clearTimeout(startClosing);
+  startClosing = 0;
+  startMenu.classList.remove("closing");
   startMenu.hidden = false;
   startButton.setAttribute("aria-expanded", "true");
   startInput.value = "";
@@ -748,14 +974,24 @@ function openStart() {
   startInput.focus();
 }
 
+// It slides away, then hides.
 function closeStart() {
-  if (startMenu.hidden) return;
-  startMenu.hidden = true;
+  if (!startOpen()) return;
   startButton.setAttribute("aria-expanded", "false");
   startInput.blur();
+  if (!smooth()) {
+    startMenu.hidden = true;
+    return;
+  }
+  startMenu.classList.add("closing");
+  startClosing = setTimeout(() => {
+    startClosing = 0;
+    startMenu.classList.remove("closing");
+    startMenu.hidden = true;
+  }, 160);
 }
 
-startButton.addEventListener("click", () => (startMenu.hidden ? openStart() : closeStart()));
+startButton.addEventListener("click", () => (startOpen() ? closeStart() : openStart()));
 
 startInput.addEventListener("input", () => {
   const typed = Boolean(startInput.value.trim());
@@ -798,12 +1034,34 @@ $("start-user").addEventListener("click", () => {
 addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
-    if (startMenu.hidden) openStart();
-    else closeStart();
-  } else if (e.key === "Escape" && !startMenu.hidden) {
+    if (startOpen()) closeStart();
+    else openStart();
+  } else if (e.key === "Escape" && startOpen()) {
     closeStart();
   }
 });
+
+/* ---------- A light that follows the pointer ---------- */
+
+// Buttons, tiles and the dock light up softly where the pointer is
+// (desktop.css draws it from --gx and --gy).
+const GLOWS = ".btn, .icon-app, .start-app, .start-game, .start-user, .set-group, .tip, .taskbar";
+let glowAt = null;
+let glowFrame = 0;
+
+addEventListener("pointermove", (e) => {
+  if (e.pointerType !== "mouse") return;
+  glowAt = e;
+  if (glowFrame) return;
+  glowFrame = requestAnimationFrame(() => {
+    glowFrame = 0;
+    const target = glowAt.target instanceof Element ? glowAt.target.closest(GLOWS) : null;
+    if (!target) return;
+    const box = target.getBoundingClientRect();
+    target.style.setProperty("--gx", `${(((glowAt.clientX - box.left) / box.width) * 100).toFixed(1)}%`);
+    target.style.setProperty("--gy", `${(((glowAt.clientY - box.top) / box.height) * 100).toFixed(1)}%`);
+  });
+}, { passive: true });
 
 function goClassic() {
   document.cookie = "classic=1; path=/; max-age=31536000; samesite=lax";
@@ -1409,6 +1667,7 @@ let settingsPage = "wallpaper";
 const SETTING_PAGES = [
   { id: "wallpaper", name: "Wallpaper", icon: "wallpaper", colors: ["#f472b6", "#9333ea"], build: wallpaperPage },
   { id: "look", name: "Look", icon: "look", colors: ["#60a5fa", "#4f46e5"], build: lookPage },
+  { id: "size", name: "Size", icon: "size", colors: ["#bef264", "#0d9488"], build: sizePage },
   { id: "account", name: "Account", icon: "user", colors: ["#22d3ee", "#0369a1"], build: accountPage },
   { id: "diamond", name: "Diamond", icon: "gem", colors: ["#fb923c", "#db2777"], build: diamondPage },
 ];
@@ -1470,6 +1729,73 @@ function lookPage() {
     el("div", { class: "set-actions" },
       el("button", { type: "button", class: "btn ghost small", onclick: runSetup }, "Run the setup again")),
   ];
+}
+
+// Quick sizes set Everything and put the rest back to normal.
+const QUICK_SIZES = [[90, "Small"], [100, "Normal"], [115, "Big"], [130, "Huge"]];
+
+function sizePage() {
+  const custom = ["sizeButtons", "sizeIcons", "sizeDock"].some((key) => settings[key] !== 100);
+  const quick = (all) => {
+    Object.assign(settings, { sizeAll: all, sizeButtons: 100, sizeIcons: 100, sizeDock: 100 });
+    saveSettings();
+    rebuildApps(["settings"]);
+  };
+  return [
+    el("div", { class: "set-group pad size-quick" },
+      el("span", { class: "set-title" }, "Quick sizes"),
+      el("div", { class: "seg", role: "radiogroup", "aria-label": "Quick sizes" },
+        ...QUICK_SIZES.map(([all, label]) => el("button", {
+          type: "button",
+          role: "radio",
+          "aria-checked": String(!custom && settings.sizeAll === all),
+          onclick: () => quick(all),
+        }, label)))),
+    el("div", { class: "set-group" },
+      sizeSlider("sizeAll", "Everything", "Windows, menus, the dock, icons and all the text in them. Changes when you let go."),
+      sizeSlider("sizeButtons", "Buttons", "Every button in the apps and menus."),
+      sizeSlider("sizeIcons", "Desktop icons"),
+      sizeSlider("sizeDock", "Dock")),
+    el("div", { class: "set-group" },
+      row("Animations", choice("animations", [[true, "Smooth"], [false, "Off"]]))),
+    el("p", { class: "set-note" }, "Animations off makes windows and menus open right away, which helps on slow computers."),
+    el("div", { class: "set-actions" },
+      el("button", { type: "button", class: "btn ghost small", onclick: () => quick(100) }, "Put all sizes back")),
+  ];
+}
+
+function sizeSlider(key, label, note = "") {
+  const [min, max] = RANGES[key];
+  const value = el("output", { class: "size-value" });
+  const input = el("input", { type: "range", class: "size-slider", min, max, step: 5, value: settings[key], "aria-label": label });
+  const show = () => {
+    input.style.setProperty("--fill", `${((input.value - min) / (max - min)) * 100}%`);
+    value.textContent = `${input.value}%`;
+  };
+  input.addEventListener("input", () => {
+    show();
+    // Everything also resizes this window, which would move the slider away
+    // from the pointer, so it waits until the slider is let go.
+    if (key === "sizeAll") return;
+    settings[key] = Number(input.value);
+    applySizes();
+  });
+  input.addEventListener("change", () => {
+    settings[key] = Number(input.value);
+    saveSettings();
+    // The quick sizes show whether they still match.
+    for (const page of document.querySelectorAll(".set-page")) {
+      const custom = ["sizeButtons", "sizeIcons", "sizeDock"].some((name) => settings[name] !== 100);
+      const quick = page.querySelector('[aria-label="Quick sizes"]');
+      if (!quick) continue;
+      [...quick.children].forEach((button, i) => button.setAttribute("aria-checked", String(!custom && settings.sizeAll === QUICK_SIZES[i][0])));
+    }
+  });
+  show();
+  return el("div", { class: "size-row" },
+    el("div", { class: "size-head" }, el("span", { class: "set-title" }, label), value),
+    input,
+    note ? el("p", { class: "set-note" }, note) : "");
 }
 
 function accountPage() {
@@ -1770,6 +2096,11 @@ ChatApp.start({
   setTitle: (win, text) => { win.title.textContent = text; },
 });
 renderIcons();
+// The icons come in one after another, only when the Desktop opens.
+if (smooth()) {
+  $("icons").classList.add("intro");
+  setTimeout(() => $("icons").classList.remove("intro"), 2000);
+}
 renderTaskbar();
 renderUser();
 setInterval(() => {

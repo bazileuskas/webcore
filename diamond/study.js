@@ -416,8 +416,11 @@ window.StudyApp = (() => {
     function cityAt(e) {
       if (!frame) return null;
       const box = canvas.getBoundingClientRect();
-      const px = e.clientX - box.left;
-      const py = e.clientY - box.top;
+      // Settings → Size zooms the window, so screen pixels are scaled back
+      // to the map's own.
+      const zoom = box.width / frame.W || 1;
+      const px = (e.clientX - box.left) / zoom;
+      const py = (e.clientY - box.top) / zoom;
       let best = null;
       let bestDistance = 16;
       for (const city of CITIES) {

@@ -20,6 +20,12 @@
       if (saved.theme === "auto") delete root.dataset.theme;
       else if (saved.theme) root.dataset.theme = saved.theme;
       if (saved.wallpaper) root.dataset.wallpaper = saved.wallpaper;
+      // Sizes (Settings → Size) too, so nothing jumps; desktop.js checks them.
+      const size = (key) => (Number.isFinite(saved[key]) ? saved[key] : 100) / 100;
+      root.style.setProperty("--ui-z", size("sizeAll"));
+      root.style.setProperty("--btn-z", size("sizeButtons"));
+      root.style.setProperty("--icon-z", size("sizeAll") * size("sizeIcons"));
+      root.style.setProperty("--dock-z", size("sizeAll") * size("sizeDock"));
     } catch {}
   </script>
 </head>

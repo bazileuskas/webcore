@@ -16,9 +16,12 @@ The **•••** button in the bottom-left corner opens the menu:
   whole desktop: moving wallpapers (Ember, Aurora, Synthwave, Galaxy, Ocean,
   Liquid, or your own picture), glass windows you can drag, stack and resize
   from any edge or corner (drag one to the top of the screen for full screen,
-  or to the left or right edge for half), a dock, a Start menu (<kbd>Ctrl</kbd>
-  <kbd>K</kbd>), a first-time setup, extra apps (Chat, Notepad, Bananapad,
-  Shop, Code, Calculator, Focus timer, Study), and syncing to an account.
+  or to the left or right edge for half), a dock that grows under the pointer,
+  a Start menu (<kbd>Ctrl</kbd> <kbd>K</kbd>), a first-time setup, extra apps
+  (Chat, Notepad, Bananapad, Shop, Code, Calculator, Focus timer, Study), and
+  syncing to an account. Windows grow out of what you click and shrink into the
+  dock. **Settings → Size** makes everything, the buttons, the desktop icons
+  and the dock bigger or smaller, and can turn the animations off.
 
 **Study** (in Diamond) turns studying into a trip. Pick a subject and topic, or
 drop in a worksheet (a photo, screenshot, PDF or pasted text), and Claude makes

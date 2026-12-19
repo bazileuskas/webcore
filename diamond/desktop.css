@@ -4,16 +4,28 @@
 :root {
   --accent: #8b5cf6;
   --accent-2: color-mix(in srgb, var(--accent) 60%, #fff);
+  /* Sizes from Settings → Size (desktop.js sets them): Everything (--ui-z)
+     zooms windows, title bars, menus and the clock; the dock, desktop icons
+     and buttons each have their own on top. */
+  --ui-z: 1;
+  --btn-z: 1;
+  --icon-z: 1;
+  --dock-z: 1;
+  /* A little overshoot, so things land softly. */
+  --spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --glow: rgb(255 255 255 / 0.16);
 }
+
+html[data-theme="light"] { --glow: color-mix(in srgb, var(--accent) 22%, transparent); }
 
 .desktop {
   overflow: hidden;
-  --taskbar: 88px;
+  --taskbar: calc(88px * var(--dock-z));
   --glass: color-mix(in srgb, var(--bg) 70%, transparent);
   --glass-strong: color-mix(in srgb, var(--bg) 86%, transparent);
   --glass-line: color-mix(in srgb, var(--fg) 11%, transparent);
   --blur: blur(26px) saturate(1.7);
-  --window-shadow: 0 0 0 1px var(--glass-line), 0 2px 6px rgb(0 0 0 / 0.12), 0 30px 70px -24px rgb(0 0 0 / 0.6);
+  --window-shadow: 0 0 0 1px var(--glass-line), 0 2px 6px rgb(0 0 0 / 0.12), 0 30px 70px -24px rgb(0 0 0 / 0.6), 0 24px 90px -40px color-mix(in srgb, var(--accent) 55%, transparent);
   --on-wall: var(--fg);
   --on-wall-soft: var(--muted);
   --wall-shadow: none;
@@ -36,7 +48,57 @@ html[data-glass="off"] .desktop {
   --blur: none;
 }
 
-html[data-taskbar="bar"] .desktop { --taskbar: 56px; }
+html[data-taskbar="bar"] .desktop { --taskbar: calc(56px * var(--dock-z)); }
+
+/* Thin scrollbars and accent-colored selections everywhere. */
+.desktop * {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--fg) 22%, transparent) transparent;
+}
+
+.desktop ::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+
+/* Animations off (Settings → Size): everything just appears. The wallpaper
+   has its own switch. */
+html[data-anim="off"] :is(.windows, .taskbar, .start-menu, .icons, .toast, .setup),
+html[data-anim="off"] :is(.windows, .taskbar, .start-menu, .icons, .toast, .setup) *,
+html[data-anim="off"] :is(.windows, .taskbar, .start-menu, .icons, .toast, .setup) *::before,
+html[data-anim="off"] :is(.windows, .taskbar, .start-menu, .icons, .toast, .setup) *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0ms !important;
+}
+
+/* A soft light that follows the pointer over buttons and tiles (desktop.js
+   moves it). */
+:is(.btn, .icon-app, .start-app, .start-game, .start-user, .set-group, .tip) {
+  position: relative;
+  isolation: isolate;
+}
+
+:is(.btn, .icon-app, .start-app, .start-game, .start-user, .set-group, .tip)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(circle 110px at var(--gx, 50%) var(--gy, 50%), var(--glow), transparent 72%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s;
+}
+
+:is(.btn, .icon-app, .start-app, .start-game, .start-user, .set-group, .tip):hover::after { opacity: 1; }
+
+/* Buttons follow Settings → Size → Buttons. (Calculator keys follow
+   Everything, so they still fit the calculator.) */
+:is(.btn, .seg button, .chip, .shop-get, .shop-remove, .dm-send, .study-back, .study-search, .study-step,
+  .pg-paint-tool, .pg-piano-rec, .pg-sw-round, .pg-conv-swap, .notes-new, .focus-reset, .code-tab,
+  .start-icon, .setup-skip, .acct-submit, .acct-tabs button) {
+  zoom: var(--btn-z);
+}
 
 .desktop svg {
   fill: none;
@@ -76,6 +138,7 @@ html[data-taskbar="bar"] .desktop { --taskbar: 56px; }
 }
 
 html[data-big-clock="off"] .clock { display: none; }
+.clock > * { zoom: var(--ui-z); }
 
 .clock-time {
   font-size: clamp(64px, 9vw, 128px);
@@ -116,13 +179,24 @@ html[data-clock-font="serif"] .clock-time { font-family: "Iowan Old Style", "Pal
   bottom: calc(var(--taskbar) + 8px);
   display: grid;
   grid-auto-flow: column;
-  grid-template-rows: repeat(auto-fill, 96px);
-  grid-auto-columns: 88px;
+  grid-template-rows: repeat(auto-fill, calc(96px * var(--icon-z)));
+  grid-auto-columns: calc(88px * var(--icon-z));
   gap: 4px;
   align-content: start;
 }
 
+/* The first time the Desktop opens, its icons come in one after another. */
+.icons.intro .icon-app {
+  animation: tile-in 0.55s var(--spring) backwards;
+  animation-delay: calc(var(--i, 0) * 28ms + 80ms);
+}
+
+@keyframes tile-in {
+  from { opacity: 0; translate: 0 12px; scale: 0.82; }
+}
+
 .icon-app {
+  zoom: var(--icon-z);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -139,7 +213,7 @@ html[data-clock-font="serif"] .clock-time { font-family: "Iowan Old Style", "Pal
   transition: background 0.25s, transform 0.25s var(--ease);
 }
 
-.icon-app .app-tile { transition: transform 0.35s var(--ease), box-shadow 0.35s; }
+.icon-app .app-tile { transition: transform 0.45s var(--spring), box-shadow 0.35s; }
 
 .icon-app:hover,
 .icon-app:focus-visible {
@@ -153,7 +227,7 @@ html[data-clock-font="serif"] .clock-time { font-family: "Iowan Old Style", "Pal
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 14px 26px -10px var(--c2);
 }
 
-.icon-app:active .app-tile { transform: scale(0.92); transition-duration: 0.1s; }
+.icon-app:active .app-tile { transform: scale(0.9); transition-duration: 0.1s; }
 
 /* Windows */
 
@@ -163,8 +237,12 @@ html[data-clock-font="serif"] .clock-time { font-family: "Iowan Old Style", "Pal
   pointer-events: none;
 }
 
+/* Windows are moved with translate (smoother than left and top); opening,
+   closing, tucking away and going full screen are animated in desktop.js. */
 .win {
   position: absolute;
+  top: 0;
+  left: 0;
   display: flex;
   flex-direction: column;
   border-radius: 14px;
@@ -174,30 +252,50 @@ html[data-clock-font="serif"] .clock-time { font-family: "Iowan Old Style", "Pal
   pointer-events: auto;
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
-  animation: win-in 0.3s var(--ease);
-  transition: box-shadow 0.25s;
+  transition: box-shadow 0.35s var(--ease);
 }
 
 .win:not(.active) { box-shadow: 0 0 0 1px var(--glass-line), 0 12px 30px -16px rgb(0 0 0 / 0.5); }
+
+/* Picked up: it lifts a little. */
+.win.dragging {
+  box-shadow: var(--window-shadow), 0 50px 100px -30px rgb(0 0 0 / 0.55);
+  cursor: var(--cursor-click);
+}
+
+/* The window in front gets a thin light along its edge in the accent color. */
+.win::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(155deg,
+    color-mix(in srgb, var(--accent) 85%, #fff), color-mix(in srgb, var(--accent) 30%, transparent) 30%,
+    transparent 55%, color-mix(in srgb, var(--accent) 45%, transparent));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s var(--ease);
+}
+
+.win.active::after { opacity: 0.75; }
 
 .win.max {
   inset: 0 !important;
   width: auto !important;
   height: auto !important;
   border-radius: 0;
+  translate: none !important;
 }
 
-.win.closing { animation: win-out 0.18s ease forwards; }
-
-@keyframes win-in {
-  from { opacity: 0; transform: translateY(14px) scale(0.95); }
-}
-
-@keyframes win-out {
-  to { opacity: 0; transform: translateY(6px) scale(0.95); }
-}
+.win.max::after { display: none; }
 
 .win-bar {
+  zoom: var(--ui-z);
   position: relative;
   display: flex;
   flex: none;
@@ -206,7 +304,7 @@ html[data-clock-font="serif"] .clock-time { font-family: "Iowan Old Style", "Pal
   height: 42px;
   padding: 0 84px;
   border-bottom: 1px solid var(--glass-line);
-  background: color-mix(in srgb, var(--bg) 25%, transparent);
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--fg) 6%, transparent), transparent), color-mix(in srgb, var(--bg) 25%, transparent);
   touch-action: none;
   user-select: none;
 }
@@ -281,6 +379,7 @@ html[data-clock-font="serif"] .clock-time { font-family: "Iowan Old Style", "Pal
 }
 
 .win-body {
+  zoom: var(--ui-z);
   position: relative;
   flex: 1;
   min-height: 0;
@@ -351,7 +450,12 @@ html[data-clock-font="serif"] .clock-time { font-family: "Iowan Old Style", "Pal
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent);
   pointer-events: none;
-  transition: left 0.15s var(--ease), top 0.15s var(--ease), width 0.15s var(--ease), height 0.15s var(--ease);
+  transition: left 0.22s var(--ease), top 0.22s var(--ease), width 0.22s var(--ease), height 0.22s var(--ease);
+  animation: ghost-in 0.25s var(--ease);
+}
+
+@keyframes ghost-in {
+  from { opacity: 0; scale: 0.96; }
 }
 
 /* Taskbar: a floating dock (the default) or a full-width bar. */
@@ -363,18 +467,37 @@ html[data-clock-font="serif"] .clock-time { font-family: "Iowan Old Style", "Pal
   z-index: 100000;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: calc(4px * var(--dock-z));
   max-width: calc(100% - 24px);
-  height: 66px;
-  padding: 0 10px;
-  border-radius: 24px;
+  height: calc(66px * var(--dock-z));
+  padding: 0 calc(10px * var(--dock-z));
+  border-radius: calc(24px * var(--dock-z));
   background: var(--glass);
-  box-shadow: 0 0 0 1px var(--glass-line), 0 20px 50px -20px rgb(0 0 0 / 0.6);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 0 0 1px var(--glass-line), 0 20px 50px -20px rgb(0 0 0 / 0.6);
   transform: translateX(-50%);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
 }
 
+.taskbar > * { zoom: var(--dock-z); }
+
+/* A soft light in the dock that follows the pointer. */
+.taskbar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(circle 160px at var(--gx, 50%) var(--gy, 50%), color-mix(in srgb, var(--accent) 30%, transparent), transparent 70%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s;
+}
+
+.taskbar:hover::before { opacity: 1; }
+
+/* Dock icons grow under the pointer, and their neighbors a little (desktop.js
+   sets --s for each one). */
 .task {
   position: relative;
   display: grid;
@@ -382,36 +505,26 @@ html[data-clock-font="serif"] .clock-time { font-family: "Iowan Old Style", "Pal
   place-items: center;
   width: 50px;
   height: 50px;
-  margin: 0;
+  margin: 0 calc((var(--s, 1) - 1) * 25px);
   padding: 0;
   border: 0;
   border-radius: 14px;
   background: none;
+  transform: translateY(calc((1 - var(--s, 1)) * 14px)) scale(var(--s, 1));
   transform-origin: 50% 100%;
-  transition: transform 0.28s var(--ease), margin 0.28s var(--ease);
+  transition: transform 0.35s var(--ease), margin 0.35s var(--ease);
 }
+
+.taskbar.magnify .task { transition-duration: 0.12s; }
+.taskbar.instant .task { transition: none !important; }
 
 .task .app-tile { width: 44px; height: 44px; }
 
-/* The dock grows under the pointer, and its neighbors a little. */
-@media (hover: hover) and (min-width: 720px) {
-  html:not([data-taskbar="bar"]) .task:hover {
-    margin: 0 10px;
-    transform: translateY(-10px) scale(1.32);
-  }
-
-  html:not([data-taskbar="bar"]) .task:hover + .task,
-  html:not([data-taskbar="bar"]) .task:has(+ .task:hover) {
-    margin: 0 4px;
-    transform: translateY(-4px) scale(1.12);
-  }
-}
-
-.task:active .app-tile { transform: scale(0.9); }
-.task .app-tile { transition: transform 0.15s; }
+.task:active .app-tile { transform: scale(0.88); }
+.task .app-tile { transition: transform 0.3s var(--spring); }
 .task:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* Its name, shown above it. */
+/* Its name, shown above it (kept the same size while the icon grows). */
 .task::before {
   content: attr(data-name);
   position: absolute;
@@ -427,20 +540,19 @@ html[data-clock-font="serif"] .clock-time { font-family: "Iowan Old Style", "Pal
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
-  transform: translate(-50%, 4px) scale(0.92);
-  transition: opacity 0.15s, transform 0.2s var(--ease);
+  transform: translate(-50%, 4px) scale(calc(0.9 / var(--s, 1)));
+  transform-origin: 50% 100%;
+  transition: opacity 0.15s, transform 0.25s var(--spring);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
 }
 
 .task:hover::before {
   opacity: 1;
-  transform: translate(-50%, 0) scale(0.78);
+  transform: translate(-50%, 0) scale(calc(1 / var(--s, 1)));
 }
 
-html[data-taskbar="bar"] .task:hover::before { transform: translate(-50%, 0) scale(1); }
-
-/* A dot under apps that are open; a longer one for the window in front. */
+/* A dot under apps that are open; a longer, glowing one for the window in front. */
 .task.running::after {
   content: "";
   position: absolute;
@@ -451,10 +563,10 @@ html[data-taskbar="bar"] .task:hover::before { transform: translate(-50%, 0) sca
   border-radius: 3px;
   background: var(--on-wall-soft);
   transform: translateX(-50%);
-  transition: width 0.3s var(--ease), background 0.2s;
+  transition: width 0.4s var(--spring), background 0.2s, box-shadow 0.3s;
 }
 
-.task.active::after { width: 16px; background: var(--accent); }
+.task.active::after { width: 16px; background: var(--accent); box-shadow: 0 0 10px var(--accent), 0 0 3px var(--accent); }
 
 /* How many new things an app has (Chat's unread messages). */
 .task-badge {
@@ -543,14 +655,14 @@ html[data-taskbar="bar"] .taskbar {
   right: 0;
   bottom: 0;
   max-width: none;
-  height: 56px;
+  height: calc(56px * var(--dock-z));
   padding: 0 8px;
   border-radius: 0;
   box-shadow: 0 -1px 0 var(--glass-line);
   transform: none;
 }
 
-html[data-taskbar="bar"] .task { width: 44px; height: 44px; border-radius: 12px; transition: background 0.2s; }
+html[data-taskbar="bar"] .task { width: 44px; height: 44px; margin: 0; border-radius: 12px; transform: none; transition: background 0.2s; }
 html[data-taskbar="bar"] .task .app-tile { width: 32px; height: 32px; border-radius: 9px; }
 html[data-taskbar="bar"] .task:hover { background: color-mix(in srgb, var(--fg) 9%, transparent); }
 html[data-taskbar="bar"] .task.running::after { bottom: 1px; }
@@ -572,23 +684,38 @@ html[data-taskbar="bar"] .task-clock small { display: block; }
   left: 50%;
   display: flex;
   flex-direction: column;
-  width: min(580px, calc(100% - 24px));
+  width: min(calc(580px * var(--ui-z)), calc(100% - 24px));
   max-height: calc(100% - var(--taskbar) - 24px);
   overflow: hidden;
-  border-radius: 24px;
+  border-radius: calc(24px * var(--ui-z));
   background: var(--glass-strong);
-  box-shadow: 0 0 0 1px var(--glass-line), 0 40px 90px -30px rgb(0 0 0 / 0.75);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 0 0 1px var(--glass-line), 0 40px 90px -30px rgb(0 0 0 / 0.75), 0 30px 120px -50px color-mix(in srgb, var(--accent) 60%, transparent);
   transform: translateX(-50%);
   transform-origin: 50% 100%;
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
-  animation: start-in 0.32s var(--ease);
+  animation: start-in 0.42s var(--spring);
 }
+
+.start-panel > * { zoom: var(--ui-z); }
 
 html[data-taskbar="bar"] .start-panel { left: 10px; transform: none; transform-origin: 0 100%; }
 
+.start-menu.closing .start-panel { animation: start-out 0.16s cubic-bezier(0.4, 0, 1, 1) forwards; }
+
 @keyframes start-in {
-  from { opacity: 0; translate: 0 18px; scale: 0.96; }
+  from { opacity: 0; translate: 0 24px; scale: 0.94; }
+}
+
+@keyframes start-out {
+  to { opacity: 0; translate: 0 14px; scale: 0.96; }
+}
+
+/* Its apps and games arrive one after another. */
+.start-app,
+.start-game {
+  animation: tile-in 0.5s var(--spring) backwards;
+  animation-delay: calc(var(--i, 0) * 14ms + 60ms);
 }
 
 .start-search {
@@ -864,18 +991,27 @@ html[data-taskbar="bar"] .start-panel { left: 10px; transform: none; transform-o
 .desktop .toast {
   z-index: 100004;
   bottom: calc(var(--taskbar) + 10px);
-  padding: 12px 18px;
+  max-width: min(calc(480px * var(--ui-z)), calc(100% - 32px));
+  padding: calc(12px * var(--ui-z)) calc(18px * var(--ui-z)) calc(12px * var(--ui-z)) calc(22px * var(--ui-z));
   border-radius: 14px;
   background: var(--glass-strong);
-  box-shadow: 0 0 0 1px var(--glass-line), 0 16px 40px -16px rgb(0 0 0 / 0.6);
+  box-shadow: inset 3px 0 0 var(--accent), 0 0 0 1px var(--glass-line), 0 16px 40px -16px rgb(0 0 0 / 0.6), 0 10px 40px -20px var(--accent);
   color: var(--fg);
+  font-size: calc(14px * var(--ui-z));
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
-  animation: toast-in 0.3s var(--ease);
+  animation: toast-in 0.45s var(--spring);
 }
 
+.desktop .toast small { font-size: calc(12px * var(--ui-z)); }
+.desktop .toast.leaving { animation: toast-out 0.22s cubic-bezier(0.4, 0, 1, 1) forwards; }
+
 @keyframes toast-in {
-  from { opacity: 0; translate: 0 10px; }
+  from { opacity: 0; translate: 0 16px; scale: 0.94; }
+}
+
+@keyframes toast-out {
+  to { opacity: 0; translate: 0 10px; scale: 0.97; }
 }
 
 /* Buttons used across the Desktop */
@@ -893,20 +1029,21 @@ html[data-taskbar="bar"] .start-panel { left: 10px; transform: none; transform-o
   color: #fff;
   font-size: 14px;
   font-weight: 600;
-  box-shadow: 0 8px 22px -10px var(--accent);
-  transition: transform 0.25s var(--ease), box-shadow 0.25s, background-position 0.5s var(--ease), filter 0.2s;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 8px 22px -10px var(--accent);
+  transition: transform 0.4s var(--spring), box-shadow 0.3s, background-position 0.5s var(--ease), filter 0.2s;
 }
 
 .btn:hover,
 .btn:focus-visible {
   background-position: 100% 0;
-  box-shadow: 0 14px 30px -10px var(--accent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 14px 30px -10px var(--accent);
   filter: brightness(1.06);
   outline: none;
-  transform: translateY(-1px);
+  transform: translateY(-2px);
 }
 
-.btn:active { transform: scale(0.97); }
+.btn:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent), 0 14px 30px -10px var(--accent); }
+.btn:active { transform: scale(0.95); transition-duration: 0.12s; }
 .btn:disabled { opacity: 0.5; transform: none; }
 
 .btn.ghost {
@@ -1086,16 +1223,18 @@ html[data-taskbar="bar"] .start-panel { left: 10px; transform: none; transform-o
   position: relative;
   display: flex;
   flex-direction: column;
-  width: min(660px, 100%);
+  width: min(calc(660px * var(--ui-z)), 100%);
   max-height: 100%;
   overflow: hidden;
   border-radius: 28px;
   background: var(--glass-strong);
-  box-shadow: 0 0 0 1px var(--glass-line), 0 50px 120px -30px rgb(0 0 0 / 0.8);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 0 0 1px var(--glass-line), 0 50px 120px -30px rgb(0 0 0 / 0.8), 0 40px 140px -60px var(--accent);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
-  animation: start-in 0.5s var(--ease);
+  animation: start-in 0.6s var(--spring);
 }
+
+.setup-card > * { zoom: var(--ui-z); }
 
 .setup-top {
   display: flex;
@@ -1792,6 +1931,105 @@ html[data-theme="light"] .code-text { background: color-mix(in srgb, #fff 50%, t
 
 .sync-badge.off { background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--muted); }
 
+/* Settings → Size */
+
+.size-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 0;
+}
+
+.size-row + .size-row { border-top: 1px solid var(--glass-line); }
+.size-row .set-note { margin: 0; }
+
+.size-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.size-value {
+  min-width: 52px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* The slider: an accent-colored track that fills up to a glowing knob. */
+.size-slider {
+  --fill: 50%;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  background: none;
+  cursor: var(--cursor-click);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.size-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--accent-2), var(--accent)) 0 0 / var(--fill) 100% no-repeat, color-mix(in srgb, var(--fg) 12%, transparent);
+}
+
+.size-slider::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--fg) 12%, transparent);
+}
+
+.size-slider::-moz-range-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--accent-2), var(--accent));
+}
+
+.size-slider::-webkit-slider-thumb {
+  width: 22px;
+  height: 22px;
+  margin-top: -8px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent), 0 4px 12px -2px rgb(0 0 0 / 0.5);
+  transition: transform 0.3s var(--spring), box-shadow 0.3s;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.size-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent), 0 4px 12px -2px rgb(0 0 0 / 0.5);
+  transition: transform 0.3s var(--spring), box-shadow 0.3s;
+}
+
+.size-slider:hover::-webkit-slider-thumb,
+.size-slider:focus-visible::-webkit-slider-thumb { transform: scale(1.15); box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 40%, transparent), 0 0 18px var(--accent); }
+.size-slider:hover::-moz-range-thumb,
+.size-slider:focus-visible::-moz-range-thumb { transform: scale(1.15); box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 40%, transparent), 0 0 18px var(--accent); }
+.size-slider:active::-webkit-slider-thumb { transform: scale(0.95); }
+.size-slider:focus-visible { outline: none; }
+
+.size-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
 @container (max-width: 560px) {
   .set-nav { width: 56px; }
   .set-nav button span:last-child { display: none; }
@@ -1808,8 +2046,8 @@ html[data-theme="light"] .code-text { background: color-mix(in srgb, #fff 50%, t
 /* Phones: the icons become a home screen and windows fill it. */
 
 @media (max-width: 719px) {
-  .desktop { --taskbar: 78px; }
-  html[data-taskbar="bar"] .desktop { --taskbar: 56px; }
+  .desktop { --taskbar: calc(78px * var(--dock-z)); }
+  html[data-taskbar="bar"] .desktop { --taskbar: calc(56px * var(--dock-z)); }
 
   .clock { top: 32px; white-space: nowrap; }
   .clock-time { font-size: 64px; }
@@ -1822,10 +2060,10 @@ html[data-theme="light"] .code-text { background: color-mix(in srgb, #fff 50%, t
     right: 12px;
     grid-auto-flow: row;
     grid-template-rows: none;
-    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(calc(76px * var(--icon-z)), 1fr));
   }
 
-  .taskbar { bottom: 8px; height: 60px; }
+  .taskbar { bottom: 8px; height: calc(60px * var(--dock-z)); }
   .task { width: 44px; height: 44px; }
   .task .app-tile { width: 40px; height: 40px; }
   .task-apps { overflow-x: auto; scrollbar-width: none; }
