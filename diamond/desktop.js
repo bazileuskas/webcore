@@ -1,9 +1,10 @@
 "use strict";
-/*global GAMES, APPS, Wallpapers, MinimalistAccount, StudyApp, ChatApp, BananaPad*/
+/*global GAMES, APPS, Wallpapers, MinimalistAccount, StudyApp, ChatApp, BananaPad, ShopApp*/
 
 // The Minimalist Desktop (Diamond): wallpapers, windows you can drag, resize
 // and stack, a dock, a Start menu (Ctrl K), a first-time setup, and syncing
-// to a Minimalist account, Chat with friends, and Bananapad for pictures. Browse, Games, Watch, AI and Apps are the normal
+// to a Minimalist account, Chat with friends, Bananapad for pictures, and a Shop
+// for apps that last one visit. Browse, Games, Watch, AI and Apps are the normal
 // Minimalist pages, loaded in windows with ?embed=1; the other apps are
 // built here.
 
@@ -70,6 +71,7 @@ const ICONS = {
   study: svg('<path d="M12 6.5c-2-1.6-4.9-2-8-1.5v13c3.1-.5 6 0 8 1.5 2-1.5 4.9-2 8-1.5V5c-3.1-.5-6-.1-8 1.5z"/><path d="M12 6.5v13"/>'),
   chat: svg('<path d="M5.5 4.5h13a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H12l-4.5 3.5v-3.5h-2a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"/><path d="M8.5 9h7"/><path d="M8.5 12.5h4"/>'),
   bananapad: svg('<path d="M4.5 16.5c5 3 12.5 1 15-7 .4-1.3.5-2.6.4-3.8"/><path d="M4.5 16.5c4 .2 9.5-2.5 11.5-8.5.3-1 .5-2 .5-2.8"/><path d="M19.9 5.7l.7-2.2"/><path d="M4.5 16.5l-1.2 1.6"/>'),
+  shop: svg('<path d="M5 8.5h14l-1.2 10.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z"/><path d="M9 10.5V7a3 3 0 0 1 6 0v3.5"/>'),
   focus: svg('<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V10"/><path d="M9.5 2.5h5"/><path d="M18.5 6.5l1.2-1.2"/>'),
   settings: svg('<path d="M4 7h9"/><path d="M17 7h3"/><path d="M4 17h3"/><path d="M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
   search: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
@@ -96,16 +98,29 @@ const APP_LIST = [
     reuse: (win, options) => BananaPad.reuse(win, options),
     colors: ["#fde047", "#65a30d"],
   },
+  {
+    id: "shop", name: "Shop", size: [1000, 680],
+    build: (body, win) => ShopApp.build(body, win),
+    reuse: (win, options) => ShopApp.reuse(win, options),
+    colors: ["#f9a8d4", "#c026d3"],
+  },
   { id: "code", name: "Code", size: [1020, 620], build: buildCode, colors: ["#64748b", "#0f172a"] },
   { id: "calc", name: "Calculator", size: [300, 450], fixed: true, build: buildCalc, colors: ["#fdba74", "#c2410c"] },
   { id: "focus", name: "Focus", size: [340, 440], fixed: true, build: buildFocus, colors: ["#5eead4", "#0d9488"] },
   { id: "settings", name: "Settings", size: [720, 580], build: buildSettings, colors: ["#d4d4d8", "#52525b"] },
 ];
 const APP = Object.fromEntries(APP_LIST.map((app) => [app.id, app]));
-const PINNED = ["browse", "games", "watch", "ai", "chat", "study", "notes", "bananapad", "code"];
+const PINNED = ["browse", "games", "watch", "ai", "chat", "study", "notes", "bananapad", "shop", "code"];
 
 // A colored app icon. Other icons (Settings' pages, tips) borrow the look.
 function tile(id, colors = APP[id]?.colors) {
+  // Web apps from the Shop use their site's own icon.
+  const image = APP[id]?.image;
+  if (image) {
+    const img = el("img", { src: image, alt: "" });
+    img.addEventListener("error", () => img.replaceWith(APP[id]?.name[0] ?? ""));
+    return el("span", { class: "app-tile site-tile" }, img);
+  }
   return el("span", { class: "app-tile", style: `--c1: ${colors[0]}; --c2: ${colors[1]}`, html: ICONS[id] });
 }
 
@@ -278,7 +293,8 @@ function createWindow(app, options) {
 
   if (app.page) {
     const params = new URLSearchParams({ embed: "1" });
-    if (options.q) params.set("q", options.q);
+    const q = options.q ?? app.url;
+    if (q) params.set("q", q);
     win.frame = el("iframe", {
       src: `/?${params}#${app.page}`,
       title: app.name,
@@ -361,6 +377,8 @@ function setRect(win, rect) {
 }
 
 function remember(win) {
+  // Apps from the Shop leave nothing behind.
+  if (win.app.temporary) return;
   spots[win.app.id] = { ...win.rect };
   store.set("spots", spots);
 }
@@ -536,6 +554,36 @@ addEventListener("resize", () => {
   }
 });
 
+/* ---------- Apps from the Shop ---------- */
+
+// They're only in this page's memory, so refreshing the page (or leaving and
+// coming back) removes them. shop.js downloads them and calls these.
+const shopApps = [];
+
+function addApp(app) {
+  if (APP[app.id]) return;
+  if (app.icon) ICONS[app.id] = svg(app.icon);
+  app.temporary = true;
+  APP_LIST.push(app);
+  APP[app.id] = app;
+  shopApps.push(app.id);
+  renderIcons();
+  renderTaskbar();
+}
+
+function removeApp(id) {
+  const app = APP[id];
+  if (!app?.temporary) return;
+  for (const win of windows.filter((open) => open.app === app)) closeWindow(win);
+  APP_LIST.splice(APP_LIST.indexOf(app), 1);
+  delete APP[id];
+  delete ICONS[id];
+  delete badges[id];
+  shopApps.splice(shopApps.indexOf(id), 1);
+  renderIcons();
+  renderTaskbar();
+}
+
 /* ---------- Desktop icons and dock ---------- */
 
 function renderIcons() {
@@ -555,7 +603,7 @@ function setBadge(id, count) {
 }
 
 function renderTaskbar() {
-  const ids = [...new Set([...PINNED, ...windows.map((win) => win.app.id)])];
+  const ids = [...new Set([...PINNED, ...shopApps, ...windows.map((win) => win.app.id)])];
   $("task-apps").replaceChildren(...ids.map((id) => {
     const app = APP[id];
     const open = windows.some((win) => win.app === app);
@@ -616,6 +664,9 @@ function findPicks(query) {
   if (matches("wallpaper") || matches("theme") || matches("account")) {
     const page = matches("account") ? "account" : matches("wallpaper") ? "wallpaper" : "look";
     found.push({ label: `Settings: ${page === "look" ? "Look" : page[0].toUpperCase() + page.slice(1)}`, kind: "Setting", app: "settings", run: () => openApp("settings", { page }) });
+  }
+  for (const item of ShopApp.search(words)) {
+    found.push({ label: `${item.name} (in the Shop)`, kind: "Shop", app: "shop", run: () => openApp("shop", { show: item.id }) });
   }
   for (const site of APPS.filter((site) => matches(site.name)).slice(0, 4)) {
     found.push({ label: site.name, kind: "Site", image: `/api/icon/${site.domain}`, run: () => openApp("browse", { q: site.url }) });
@@ -1712,6 +1763,7 @@ BananaPad.start({
     saveSettings();
   },
 });
+ShopApp.start({ el, svg, tile, showMessage, openApp, addApp, removeApp });
 ChatApp.start({
   el, svg, tile, showMessage, openApp, setBadge,
   signedIn: afterSignIn,

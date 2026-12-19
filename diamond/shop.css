@@ -1,0 +1,187 @@
+/* The Shop, a Diamond app (shop.js), and the icons of web apps got from it. */
+
+.shop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.shop-head {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 26px 16px;
+  border-bottom: 1px solid var(--glass-line);
+}
+
+.shop-title { display: flex; align-items: center; gap: 14px; }
+.shop-title .app-tile { width: 48px; height: 48px; border-radius: 15px; }
+.shop-title h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -0.02em; }
+.shop-title p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; line-height: 1.4; }
+
+.shop-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.shop-tools .btn[hidden] { display: none; }
+
+.shop-search {
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 320px;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--glass-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  color: var(--fg);
+  font: inherit;
+  font-size: 14px;
+}
+
+.shop-search:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent); }
+.shop-search::placeholder { color: var(--faint); }
+
+.shop-count { margin-left: auto; color: var(--muted); font-size: 13px; }
+.shop-count:empty { display: none; }
+
+.shop-list {
+  flex: 1;
+  min-height: 0;
+  padding: 6px 26px 26px;
+  overflow-y: auto;
+}
+
+.shop-section {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 18px 0 12px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.shop-section span { color: var(--muted); font-size: 12.5px; font-weight: 400; }
+
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.shop-grid.big { grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); }
+
+.shop-card {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--fg) 4.5%, transparent);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
+  transition: background 0.15s, box-shadow 0.3s;
+}
+
+.shop-card:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); }
+.shop-card.got { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.shop-card.flash { box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); }
+
+.shop-card .app-tile { width: 46px; height: 46px; border-radius: 13px; }
+.shop-grid.big .shop-card { align-items: flex-start; padding: 15px 16px; }
+.shop-grid.big .app-tile { width: 54px; height: 54px; border-radius: 16px; }
+
+.shop-info { flex: 1; min-width: 0; }
+.shop-info h4 { margin: 0; font-size: 14.5px; font-weight: 620; }
+.shop-info p {
+  display: -webkit-box;
+  margin: 2px 0 4px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.shop-meta { display: flex; align-items: center; gap: 10px; color: var(--faint); font-size: 11.5px; }
+
+.shop-remove {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: var(--cursor-click, pointer);
+}
+
+.shop-remove:hover { color: #ef4444; }
+
+.shop-get {
+  flex: none;
+  min-width: 64px;
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: var(--cursor-click, pointer);
+  transition: background 0.15s, color 0.15s, transform 0.15s;
+}
+
+.shop-grid.big .shop-get { align-self: center; }
+.shop-get:hover { background: var(--accent); color: #fff; }
+.shop-get:active { transform: scale(0.94); }
+.shop-get:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shop-get.open { background: var(--accent); color: #fff; }
+
+/* A ring that fills as the download goes. */
+.shop-progress {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 64px;
+  height: 30px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  overflow: hidden;
+  align-self: center;
+}
+
+.shop-progress::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: calc(var(--p) * 100%);
+  background: var(--accent);
+  transition: width 0.12s linear;
+}
+
+.shop-progress span { position: relative; color: #fff; font-size: 11.5px; font-weight: 700; mix-blend-mode: difference; }
+
+.shop-none { margin: 40px 0; color: var(--muted); text-align: center; }
+
+/* Web apps' icons are the site's own, on a light tile. */
+.app-tile.shop-site,
+.app-tile.site-tile {
+  background: #fff;
+  color: #334155;
+  font-weight: 700;
+  overflow: hidden;
+}
+
+.app-tile.shop-site img,
+.app-tile.site-tile img { width: 58%; height: 58%; object-fit: contain; }
+
+@container (max-width: 560px) {
+  .shop-head { padding: 16px 16px 12px; }
+  .shop-list { padding: 4px 16px 18px; }
+  .shop-count { margin-left: 0; }
+}

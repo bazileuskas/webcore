@@ -18,7 +18,7 @@ The **•••** button in the bottom-left corner opens the menu:
   from any edge or corner (drag one to the top of the screen for full screen,
   or to the left or right edge for half), a dock, a Start menu (<kbd>Ctrl</kbd>
   <kbd>K</kbd>), a first-time setup, extra apps (Chat, Notepad, Bananapad,
-  Code, Calculator, Focus timer, Study), and syncing to an account.
+  Shop, Code, Calculator, Focus timer, Study), and syncing to an account.
 
 **Study** (in Diamond) turns studying into a trip. Pick a subject and topic, or
 drop in a worksheet (a photo, screenshot, PDF or pasted text), and Claude makes
@@ -54,6 +54,16 @@ and Gemini's image model ("Nano Banana") draws it. Then change it with words
 wallpaper. The last 40 pictures stay on the device. Only pictures Bananapad
 made can be changed (they carry a signature), so it can't be used to edit
 people's photos.
+
+**Shop** (in Diamond) has programs and web apps to get for one visit. The
+programs are made for Minimalist: Paint, Piano, Typing Test, Converter,
+Flashcards, Periodic Table, Stopwatch, and Dice & Picker. "Get" downloads the
+program's code from `/diamond/programs/` into the page itself (nothing is
+saved on the computer or in the browser's storage), and it shows up on the
+Desktop, the dock and in the Start menu. Web apps (Excalidraw, GeoGebra, Chrome
+Music Lab, PhET and the sites from Apps) get a Desktop icon that opens them in
+a Browser window. Everything from the Shop goes away when the page is
+refreshed or left, or with Remove.
 
 Voice typing uses the browser's own speech recognition. It's free, and works
 in Chrome, Edge and Safari (Chrome and Edge send the sound to Google or
@@ -202,6 +212,7 @@ need somewhere to keep them:
 | Accounts | `src/accounts.js` (server and storage) and `public/account.js` (sign-in form) |
 | Bananapad | `src/pictures.js` (Gemini, shapes, styles, the rules for pictures), the "Bananapad" part of `src/index.js` (limits), `src/usage.js` (daily counts) and `diamond/bananapad.js`, `diamond/bananapad.css` (the app) |
 | Voice typing | `diamond/voice.js` (used by Bananapad and Study) |
+| Shop | `diamond/shop.js`, `diamond/shop.css` (the Shop, getting and removing, the web apps it lists) and `diamond/programs/` (one file per program; each calls `Programs.add`) |
 | Chat | `src/friends.js` (friends, messages, limits, live updates) and `diamond/chat.js`, `diamond/chat.css` (the app) |
 | Diamond Desktop | `diamond/desktop.js` and `diamond/desktop.css` (only members can load these) |
 | Diamond wallpapers | `diamond/wallpapers.js` and `diamond/wallpapers.css` |
